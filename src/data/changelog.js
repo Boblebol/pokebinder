@@ -1,6 +1,15 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '3.0.2',
+    date: '2026-12-14',
+    title: 'Correctif Plein Écran & Safe-Areas iPhone PWA',
+    items: [
+      '📱 Suppression de la bande noire sous la barre de navigation en mode PWA iOS (`100lvh` en standalone + retrait du `height: 100%` qui bloquait `bottom: 0`)',
+      '🔝 Bandeau de barre de statut dédié `#000000` avec séparateur subtil sous la Dynamic Island (iPhone 17) pour ne plus fondre l\'en-tête dans le haut du téléphone',
+    ],
+  },
+  {
     version: '3.0.1',
     date: '2026-12-14',
     title: 'Correctif Assets PWA & Safe-Area iOS',

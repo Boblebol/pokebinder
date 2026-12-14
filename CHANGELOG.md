@@ -4,6 +4,13 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [3.0.2] - 2026-12-14
+
+### Corrigé
+
+- **Bande noire sous la barre de navigation en PWA iOS** : suppression de `height: 100%` sur `#root` (qui court-circuitait `bottom: 0` en mode `black-translucent` sur iOS standalone) et passage explicite en `100vh` / `100lvh` sous `@media (display-mode: standalone)` pour que la `TabBar` descende jusqu'au bord physique inférieur derrière la Home Indicator.
+- **Barre de statut iPhone 17 / Dynamic Island** : ajout d'un bandeau `.pwa-status-bar` dédié (`height: env(safe-area-inset-top)`, fond `#000000`, séparateur subtil) afin de détacher proprement la barre système de l'en-tête applicatif tout en restant à `0px` hors mode PWA à encoche.
+
 ## [3.0.1] - 2026-12-14
 
 ### Corrigé
