@@ -1,207 +1,330 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import PkImg from '../components/PkImg.jsx';
-import { REGIONS, PKM, BCFG, TYPE_COLORS } from '../data/index.js';
+import { REGIONS, PKM, BCFG, TYPE_COLORS, STATUS_CONFIG } from '../data/index.js';
 import { hexToRgba } from '../utils/color.js';
 
 export default function BindersScreen({ col, setCol, bcfg, theme, getLoc }) {
   const [ai, setAi] = useState(0);
+  const [toastMsg, setToastMsg] = useState(null);
+  const toastTimerRef = useRef(null);
   const cfg = bcfg || BCFG;
   const rt = REGIONS[ai] || REGIONS[0];
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const pages = useMemo(() => {
     const pm = {};
+    const faceSize = cfg.gridRows * cfg.gridCols;
     Object.values(PKM).forEach(p => {
       const loc = getLoc(p.id);
       if (loc.classeurIdx !== rt.ci) return;
+      const vol = loc.volume || 1;
       const pg = loc.page;
-      if (!pm[pg]) {
-        pm[pg] = {
-          R: Array(cfg.gridRows * cfg.gridCols).fill(null),
-          V: Array(cfg.gridRows * cfg.gridCols).fill(null)
+      const key = `${vol}-${pg}`;
+      if (!pm[key]) {
+        pm[key] = {
+          key,
+          volume: vol,
+          classeur: loc.classeur,
+          n: pg,
+          R: Array(faceSize).fill(null),
+          V: Array(faceSize).fill(null)
         };
       }
       const idx = (loc.row - 1) * cfg.gridCols + (loc.col - 1);
       const side = loc.side === 'Recto' ? 'R' : 'V';
-      if (idx < cfg.gridRows * cfg.gridCols) {
-        pm[pg][side][idx] = { ...p, status: col[p.id] };
+      if (idx >= 0 && idx < faceSize) {
+        pm[key][side][idx] = { ...p, status: col[p.id] };
       }
     });
-    return Object.keys(pm).map(Number).sort((a, b) => a - b).map(n => ({ n, ...pm[n] }));
+    return Object.values(pm).sort((a, b) => a.volume - b.volume || a.n - b.n);
   }, [col, getLoc, rt.ci, cfg.gridRows, cfg.gridCols]);
 
-  const sc = s => s === 'rangé' ? '#22c55e' : s === 'en main' ? '#f59e0b' : 'rgba(255,255,255,.06)';
-  const cap = pages.reduce((a, pg) => a + pg.R.filter(c => c && c.status).length + pg.V.filter(c => c && c.status).length, 0);
-  const tot = pages.reduce((a, pg) => a + pg.R.filter(Boolean).length + pg.V.filter(Boolean).length, 0);
+  const sc = s => s === 'rangé' ? '#22c55e' : s === 'en main' ? '#f59e0b' : 'rgba(255,255,255,.08)';
+
+  const stats = useMemo(() => {
+    let ranged = 0;
+    let inHand = 0;
+    let total = 0;
+    for (const pg of pages) {
+      for (const cell of [...pg.R, ...pg.V]) {
+        if (!cell) continue;
+        total++;
+        if (cell.status === 'rangé') ranged++;
+        else if (cell.status === 'en main') inHand++;
+      }
+    }
+    return { ranged, inHand, owned: ranged + inHand, total };
+  }, [pages]);
+
+  const handleCycleCell = (cell) => {
+    if (!setCol) return;
+    const nextStatus = !cell.status ? 'en main' : cell.status === 'en main' ? 'rangé' : null;
+    setCol(prev => ({ ...prev, [cell.id]: nextStatus }));
+    const nextCfg = STATUS_CONFIG[nextStatus] || STATUS_CONFIG[null];
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastMsg(`${cell.name} → ${nextCfg.icon} ${nextCfg.label}`);
+    toastTimerRef.current = setTimeout(() => setToastMsg(null), 1800);
+  };
+
+  const rPct = stats.total ? (stats.ranged / stats.total) * 100 : 0;
+  const mPct = stats.total ? (stats.inHand / stats.total) * 100 : 0;
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ height: 62, flexShrink: 0 }} />
-      
       {/* Header */}
-      <div style={{ flexShrink: 0, padding: '2px 16px 8px' }}>
-        <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 8, color: theme.accent, lineHeight: 1.6 }}>
-          CLASSEURS
-        </div>
-        <div style={{ fontSize: 24, fontWeight: 700, color: '#fff', letterSpacing: -.5, lineHeight: 1.1, display: 'flex', alignItems: 'baseline', gap: 8 }}>
-          {rt.name}
-          <span style={{ fontSize: 13, color: 'rgba(255,255,255,.28)', fontWeight: 400 }}>
-            {cap}/{tot}
+      <div style={{ flexShrink: 0, padding: 'max(14px, env(safe-area-inset-top)) 16px 8px' }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+          <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>
+            Classeur {String.fromCharCode(65 + rt.ci)} · {rt.name}
+          </h1>
+          <span style={{ fontSize: 13, color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+            <strong style={{ color: '#fff' }}>{stats.owned}</strong>/{stats.total}
           </span>
         </div>
-        
-        {/* Region tabs */}
-        <div style={{ display: 'flex', gap: 8, marginTop: 8, overflowX: 'auto', paddingBottom: 4 }}>
-          {REGIONS.map((r, i) => (
-            <button
-              key={r.id}
-              onClick={() => setAi(i)}
-              style={{
-                padding: '6px 14px',
-                borderRadius: 10,
-                flexShrink: 0,
-                border: ai === i ? `1px solid ${theme.accent}` : '1px solid rgba(255,255,255,.12)',
-                background: ai === i ? hexToRgba(theme.accent, 0.14) : 'rgba(255,255,255,.05)',
-                color: ai === i ? theme.accent : 'rgba(255,255,255,.42)',
-                cursor: 'pointer',
-                fontSize: 12,
-                fontWeight: 700,
-                fontFamily: 'inherit'
-              }}
-            >
-              <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 9 }}>
-                {String.fromCharCode(65 + r.ci)}
-              </span>
-              {' — '}{r.name}
-            </button>
-          ))}
+
+        {/* Mini stacked progress bar */}
+        <div
+          aria-label={`${stats.ranged} rangés, ${stats.inHand} en main sur ${stats.total}`}
+          style={{ height: 5, background: 'rgba(255,255,255,.10)', borderRadius: 3, overflow: 'hidden', display: 'flex', marginTop: 8 }}
+        >
+          {rPct > 0 && <div style={{ width: `${rPct}%`, height: '100%', background: '#22c55e', transition: 'width 0.25s' }} />}
+          {mPct > 0 && <div style={{ width: `${mPct}%`, height: '100%', background: '#f59e0b', transition: 'width 0.25s' }} />}
         </div>
 
-        {/* Legend */}
-        <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
+        {/* Region tabs */}
+        <div style={{ display: 'flex', gap: 6, marginTop: 10, overflowX: 'auto', paddingBottom: 4 }}>
+          {REGIONS.map((r, i) => {
+            const active = ai === i;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setAi(i)}
+                style={{
+                  padding: '7px 13px',
+                  minHeight: 34,
+                  borderRadius: 10,
+                  flexShrink: 0,
+                  border: active ? `1px solid ${theme.accent}` : '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                  background: active ? hexToRgba(theme.accent, 0.16) : 'var(--surface-1, rgba(255,255,255,.05))',
+                  color: active ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.76))',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  fontFamily: 'inherit'
+                }}
+              >
+                <span style={{ color: active ? theme.accent : 'var(--text-muted, rgba(255,255,255,.62))', marginRight: 4 }}>
+                  {String.fromCharCode(65 + r.ci)}
+                </span>
+                {r.name}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Colorblind-safe Legend */}
+        <div style={{ display: 'flex', gap: 14, marginTop: 4 }}>
           {[
-            { c: '#22c55e', l: 'Rangé' },
-            { c: '#f59e0b', l: 'En main' },
-            { c: 'rgba(255,255,255,.25)', l: 'Manquant' }
+            { c: '#22c55e', i: '✓', l: 'Rangé' },
+            { c: '#f59e0b', i: '✋', l: 'En main' },
+            { c: 'var(--text-muted, rgba(255,255,255,.62))', i: '○', l: 'Manquant' }
           ].map(x => (
-            <div key={x.l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <div style={{ width: 8, height: 8, borderRadius: 2, background: x.c }} />
-              <span style={{ fontSize: 10, color: 'rgba(255,255,255,.3)' }}>{x.l}</span>
+            <div key={x.l} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-secondary, rgba(255,255,255,.76))' }}>
+              <span aria-hidden="true" style={{ color: x.c, fontWeight: 700 }}>{x.i}</span>
+              <span>{x.l}</span>
             </div>
           ))}
         </div>
       </div>
 
       {/* Pages list */}
-      <div style={{ flex: 1, overflow: 'auto', padding: '4px 14px 24px' }}>
-        {pages.map(pg => (
-          <div 
-            key={pg.n} 
-            data-tour={pg.n === 1 ? "binder-page" : undefined}
-            style={{ marginBottom: 16 }}
-          >
-            <div style={{ fontSize: 10, color: 'rgba(255,255,255,.3)', fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>
-              Page {pg.n}
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {['R', 'V'].map(k => (
-                <div key={k} style={{
-                  flex: 1,
-                  background: 'rgba(255,255,255,.04)',
-                  borderRadius: 10,
-                  padding: 8,
-                  border: '1px solid rgba(255,255,255,.07)'
+      <div style={{ flex: 1, overflow: 'auto', padding: '6px 14px 28px' }}>
+        {pages.map((pg, pageIdx) => {
+          const pageFilled = [...pg.R, ...pg.V].filter(c => c && c.status).length;
+          const pageSlots = [...pg.R, ...pg.V].filter(Boolean).length;
+
+          return (
+            <section
+              key={pg.key}
+              data-tour={pageIdx === 0 ? 'binder-page' : undefined}
+              style={{ marginBottom: 16 }}
+            >
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+                marginBottom: 8
+              }}>
+                <h2 style={{
+                  fontSize: 11,
+                  color: 'var(--text-muted, rgba(255,255,255,.62))',
+                  fontWeight: 700,
+                  letterSpacing: 0.8,
+                  textTransform: 'uppercase'
                 }}>
-                  <div style={{ fontSize: 8, color: 'rgba(255,255,255,.25)', fontWeight: 700, letterSpacing: .5, textTransform: 'uppercase', marginBottom: 6 }}>
-                    {k === 'R' ? 'Recto' : 'Verso'}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cfg.gridCols}, 1fr)`, gap: 3 }}>
-                    {pg[k].map((cell, ci) => {
-                      if (!cell) {
+                  {pg.volume > 1 ? `Vol. ${pg.volume} (${pg.classeur}) · ` : ''}Page {pg.n}
+                </h2>
+                <span style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', fontVariantNumeric: 'tabular-nums' }}>
+                  {pageFilled}/{pageSlots}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                {['R', 'V'].map(k => (
+                  <div
+                    key={k}
+                    style={{
+                      flex: 1,
+                      background: 'var(--surface-1, rgba(255,255,255,.04))',
+                      borderRadius: 10,
+                      padding: 8,
+                      border: '1px solid var(--border-subtle, rgba(255,255,255,.10))'
+                    }}
+                  >
+                    <div style={{
+                      fontSize: 10,
+                      color: 'var(--text-muted, rgba(255,255,255,.62))',
+                      fontWeight: 700,
+                      letterSpacing: 0.5,
+                      textTransform: 'uppercase',
+                      marginBottom: 6
+                    }}>
+                      {k === 'R' ? 'Recto' : 'Verso'}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cfg.gridCols}, 1fr)`, gap: 4 }}>
+                      {pg[k].map((cell, ci) => {
+                        if (!cell) {
+                          return (
+                            <div
+                              key={ci}
+                              aria-hidden="true"
+                              style={{
+                                aspectRatio: '1',
+                                borderRadius: 5,
+                                background: 'rgba(255,255,255,.02)',
+                                border: '1px dashed rgba(255,255,255,.08)'
+                              }}
+                            />
+                          );
+                        }
+                        const iok = cell.status === 'rangé' || cell.status === 'en main';
+                        const tc2 = TYPE_COLORS[cell.types[0]] || '#888888';
+                        const stCfg = STATUS_CONFIG[cell.status] || STATUS_CONFIG[null];
+                        const padId = String(cell.id).padStart(3, '0');
+
                         return (
-                          <div
+                          <button
                             key={ci}
+                            type="button"
+                            title={`#${padId} ${cell.name} — ${stCfg.label}`}
+                            aria-label={`#${padId} ${cell.name}, ${stCfg.label}. Appuyer pour changer le statut`}
+                            onClick={() => handleCycleCell(cell)}
+                            className="interactive-card"
                             style={{
                               aspectRatio: '1',
-                              borderRadius: 3,
-                              background: 'rgba(255,255,255,.03)',
-                              border: '1px dashed rgba(255,255,255,.08)'
+                              minWidth: 32,
+                              minHeight: 32,
+                              borderRadius: 5,
+                              background: iok ? hexToRgba(tc2, 0.14) : 'rgba(255,255,255,.04)',
+                              border: `1px solid ${iok ? hexToRgba(sc(cell.status), 0.6) : 'rgba(255,255,255,.09)'}`,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              position: 'relative',
+                              cursor: 'pointer',
+                              padding: 2
                             }}
-                          />
+                          >
+                            <PkImg
+                              p={cell}
+                              sz={30}
+                              xs={{ borderRadius: 4, opacity: iok ? 1 : 0.18 }}
+                            />
+                            {iok && (
+                              <>
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    position: 'absolute',
+                                    top: 2,
+                                    right: 2,
+                                    fontSize: 9,
+                                    lineHeight: 1,
+                                    fontWeight: 800,
+                                    color: sc(cell.status),
+                                    background: 'rgba(10,10,15,0.75)',
+                                    borderRadius: 4,
+                                    padding: '1px 2px'
+                                  }}
+                                >
+                                  {cell.status === 'rangé' ? '✓' : '✋'}
+                                </span>
+                                <div style={{
+                                  position: 'absolute',
+                                  bottom: 0,
+                                  left: 0,
+                                  right: 0,
+                                  height: 2,
+                                  background: sc(cell.status)
+                                }} />
+                              </>
+                            )}
+                          </button>
                         );
-                      }
-                      const iok = cell.status === 'rangé' || cell.status === 'en main';
-                      const tc2 = TYPE_COLORS[cell.types[0]] || '#888888';
-                      return (
-                        <div
-                          key={ci}
-                          title={`#${String(cell.id).padStart(3, '0')} ${cell.name}`}
-                          onClick={() => {
-                            if (setCol) {
-                              const currentStatus = cell.status;
-                              const nextStatus = !currentStatus ? 'en main' : currentStatus === 'en main' ? 'rangé' : null;
-                              setCol(prev => ({ ...prev, [cell.id]: nextStatus }));
-                            }
-                          }}
-                          style={{
-                            aspectRatio: '1',
-                            borderRadius: 3,
-                            background: iok ? hexToRgba(tc2, 0.12) : 'rgba(255,255,255,.04)',
-                            border: `1px solid ${iok ? hexToRgba(sc(cell.status), 0.5) : 'rgba(255,255,255,.07)'}`,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            position: 'relative',
-                            cursor: 'pointer',
-                            userSelect: 'none',
-                            transition: 'all 0.1s'
-                          }}
-                          onPointerDown={(ev) => {
-                            ev.currentTarget.style.transform = 'scale(0.92)';
-                          }}
-                          onPointerUp={(ev) => {
-                            ev.currentTarget.style.transform = 'scale(1)';
-                          }}
-                          onPointerLeave={(ev) => {
-                            ev.currentTarget.style.transform = 'scale(1)';
-                          }}
-                        >
-                          <PkImg
-                            p={cell}
-                            sz={28}
-                            xs={{ borderRadius: 3, opacity: iok ? 1 : 0.12 }}
-                          />
-                          {iok && (
-                            <div style={{
-                              position: 'absolute',
-                              bottom: 0,
-                              left: 0,
-                              right: 0,
-                              height: 2,
-                              background: sc(cell.status)
-                            }} />
-                          )}
-                        </div>
-                      );
-                    })}
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
+                ))}
+              </div>
+            </section>
+          );
+        })}
+
         {pages.length === 0 && (
           <div style={{
             textAlign: 'center',
-            color: 'rgba(255,255,255,.15)',
-            padding: '40px 0',
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: 9,
-            lineHeight: 2.5
+            color: 'var(--text-muted, rgba(255,255,255,.62))',
+            padding: '44px 16px',
+            fontSize: 14
           }}>
             Classeur vide
           </div>
         )}
       </div>
+
+      {/* Subtle status feedback pill */}
+      {toastMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'absolute',
+            bottom: 12,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: 'var(--bg-elevated, #12121a)',
+            border: '1px solid var(--border-strong, rgba(255,255,255,.22))',
+            color: '#fff',
+            fontSize: 12,
+            fontWeight: 600,
+            padding: '7px 14px',
+            borderRadius: 20,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.6)',
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap',
+            zIndex: 15
+          }}
+        >
+          {toastMsg}
+        </div>
+      )}
     </div>
   );
 }
