@@ -1,6 +1,14 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '3.0.4',
+    date: '2026-12-14',
+    title: 'Barre Supérieure Fiche Pokémon & Badges',
+    items: [
+      '🎨 Suppression du double dégradé inversé dans la barre du haut des fiches Pokémon et dresseurs : barre d\'actions unie assortie au thème + halo radial doux centré derrière le sprite',
+    ],
+  },
+  {
     version: '3.0.3',
     date: '2026-12-14',
     title: 'Ajustement Haut de Page PWA iOS',

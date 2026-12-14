@@ -4,6 +4,12 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [3.0.4] - 2026-12-14
+
+### Corrigé
+
+- **Barre supérieure des fiches Pokémon & Badges (`PkDetail`, `BadgeDetail`)** : suppression du double dégradé `linear-gradient(180deg)` qui créait une coupure franche et un effet de fondu inversé sous la barre de statut. La barre d'actions passe en fond uni `theme.bg` avec séparateur subtil, et le halo coloré devient un `radial-gradient` doux centré derrière le sprite.
+
 ## [3.0.3] - 2026-12-14
 
 ### Corrigé
