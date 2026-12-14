@@ -365,6 +365,9 @@ export default function App() {
 
   return (
     <div className="app-shell dev" style={shellVars}>
+      {/* Dedicated iOS status bar safe-area strip (0px outside notched standalone PWA) */}
+      <div className="pwa-status-bar" aria-hidden="true" />
+
       {/* Main Screens Container */}
       <main style={{ flex: 1, position: 'relative', overflow: 'hidden', minHeight: 0 }}>
         {tab === 'pokedex' && (
