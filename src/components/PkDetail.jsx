@@ -81,17 +81,31 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
   });
 
   useEffect(() => {
+    if (heavyDataCache) return undefined;
     let active = true;
-    if (!heavyDataCache) {
+    // Defer the ~890 KB chunk load until the 320ms slide-in transition finishes
+    // so main-thread JS parsing never stutters the opening animation on mobile.
+    const timer = setTimeout(() => {
       loadHeavyData().then(data => {
         if (active) setExtraData(data);
       });
-    }
-    return () => { active = false; };
+    }, 340);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
-    backBtnRef.current?.focus();
+    // Wait until push transition settles & use preventScroll so WebKit never
+    // force-scrolls the viewport toward an off-screen translated button.
+    const timer = setTimeout(() => {
+      backBtnRef.current?.focus({ preventScroll: true });
+    }, 330);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();

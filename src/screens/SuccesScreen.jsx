@@ -54,7 +54,13 @@ function BadgeDetail({ badge, col, theme, onBack, phase = 'entered' }) {
   });
 
   useEffect(() => {
-    backBtnRef.current?.focus();
+    const timer = setTimeout(() => {
+      backBtnRef.current?.focus({ preventScroll: true });
+    }, 330);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();

@@ -70,15 +70,6 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
     };
   }, []);
 
-  useEffect(() => {
-    if (!confirmResetOpen) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') setConfirmResetOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmResetOpen]);
-
   const hasUnsavedChanges =
     localCfg.gridRows !== bcfg.gridRows ||
     localCfg.gridCols !== bcfg.gridCols ||

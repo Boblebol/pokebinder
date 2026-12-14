@@ -141,10 +141,8 @@ export function useSwipeDismiss({
       setTransform(el, targetPx, true, 195);
       setBackdrop(1, true, 195);
       setTimeout(() => {
-        if (el) {
-          el.style.transition = '';
-          el.style.transform = '';
-        }
+        // Keep the dismissed off-screen transform intact while React unmounts
+        // to avoid flashing back to translate3d(0, 0, 0) before exit finishes.
         onDismiss?.();
       }, 195);
     } else {
@@ -154,6 +152,11 @@ export function useSwipeDismiss({
         if (el) {
           el.style.transition = '';
           el.style.transform = '';
+        }
+        const bd = backdropRef.current;
+        if (bd) {
+          bd.style.transition = '';
+          bd.style.opacity = '';
         }
       }, 250);
     }

@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 /**
  * Interruptible mount/unmount presence hook so overlays, drawers, and toasts
- * play their exit transition before unmounting.
+ * play their enter & exit transitions cleanly without frame-cancellation jank.
  *
  * @param {boolean} isOpen
  * @param {number} exitMs - Exit transition duration in ms (defaults to 210ms)
@@ -10,15 +10,25 @@ import { useState, useEffect } from 'react';
  */
 export function usePresence(isOpen, exitMs = 210) {
   const [mounted, setMounted] = useState(isOpen);
-  const [phase, setPhase] = useState(isOpen ? 'entered' : 'exiting');
+  const [phase, setPhase] = useState(isOpen ? 'entered' : 'entering');
+  const mountedRef = useRef(mounted);
+
+  // Mount synchronously on the opening render in 'entering' phase so the initial
+  // off-screen transform is committed on Frame 0 before transitioning to 'entered'.
+  if (isOpen && !mounted) {
+    setMounted(true);
+    setPhase('entering');
+  }
+
+  useEffect(() => {
+    mountedRef.current = mounted;
+  });
 
   useEffect(() => {
     if (isOpen) {
       let raf1 = 0;
       let raf2 = 0;
       raf1 = requestAnimationFrame(() => {
-        setMounted(true);
-        setPhase('entering');
         raf2 = requestAnimationFrame(() => {
           setPhase('entered');
         });
@@ -29,7 +39,7 @@ export function usePresence(isOpen, exitMs = 210) {
       };
     }
 
-    if (!mounted) return undefined;
+    if (!mountedRef.current) return undefined;
 
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -39,13 +49,14 @@ export function usePresence(isOpen, exitMs = 210) {
     const raf = requestAnimationFrame(() => setPhase('exiting'));
     const timer = setTimeout(() => {
       setMounted(false);
+      setPhase('entering');
     }, delay);
 
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(timer);
     };
-  }, [isOpen, exitMs, mounted]);
+  }, [isOpen, exitMs]);
 
   return { mounted, phase };
 }

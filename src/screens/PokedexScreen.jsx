@@ -66,6 +66,29 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
     setCol(c => ({ ...c, [id]: next }));
   }, [setCol]);
 
+  const handleBack = useCallback(() => {
+    setDetailOpen(false);
+    const lastId = sel?.id;
+    if (lastId) {
+      setTimeout(() => {
+        const el = document.getElementById(`pk-card-${lastId}`);
+        if (el) {
+          el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+        }
+      }, 0);
+    }
+  }, [sel?.id]);
+
+  const handleSetStatus = useCallback((s) => {
+    if (!sel) return;
+    setCol(c => ({ ...c, [sel.id]: s }));
+  }, [sel, setCol]);
+
+  const handleNavigate = useCallback((nextP) => {
+    setSel(nextP);
+    setDetailOpen(true);
+  }, []);
+
   const resetFilters = () => {
     setSearch('');
     setFilter('tous');
@@ -376,21 +399,9 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
           status={col[sel.id]}
           col={col}
           phase={detailPresence.phase}
-          onBack={() => {
-            const lastId = sel.id;
-            setDetailOpen(false);
-            setTimeout(() => {
-              const el = document.getElementById(`pk-card-${lastId}`);
-              if (el) {
-                el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
-              }
-            }, 0);
-          }}
-          onSet={(s) => setCol(c => ({ ...c, [sel.id]: s }))}
-          onNavigate={(nextP) => {
-            setSel(nextP);
-            setDetailOpen(true);
-          }}
+          onBack={handleBack}
+          onSet={handleSetStatus}
+          onNavigate={handleNavigate}
           theme={theme}
           getLoc={getLoc}
         />

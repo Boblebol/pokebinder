@@ -47,6 +47,7 @@ export default function UnlockToast({ toast, queueLength, theme, onView, onDismi
       )}
 
       <div
+        key={renderedToast.id}
         ref={targetRef}
         {...handlers}
         role="status"
