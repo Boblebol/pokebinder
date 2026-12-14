@@ -30,7 +30,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "pnpm lint && pnpm build",
+    "test": "node --test tests/*.test.js",
+    "check": "pnpm lint && pnpm test && pnpm build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
