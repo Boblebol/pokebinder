@@ -77,7 +77,7 @@ export default function BindersScreen({ col, setCol, bcfg, theme, getLoc }) {
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Header */}
-      <div style={{ flexShrink: 0, padding: 'max(14px, env(safe-area-inset-top)) 16px 8px' }}>
+      <div style={{ flexShrink: 0, padding: '14px 16px 8px' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>
             Classeur {String.fromCharCode(65 + rt.ci)} · {rt.name}

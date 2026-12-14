@@ -76,7 +76,7 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
   return (
     <div style={{ position: 'absolute', inset: 0, height: '100%', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Header compact sans spacer 62px */}
-      <div style={{ flexShrink: 0, padding: 'max(14px, env(safe-area-inset-top)) 14px 6px' }}>
+      <div style={{ flexShrink: 0, padding: '14px 14px 6px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
             <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>

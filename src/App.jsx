@@ -123,9 +123,12 @@ export default function App() {
 
   useEffect(() => {
     safeStorageSet('pokeclasseur_theme', tk);
+    const bg = (THEMES[tk] || THEMES.shadow).bg;
+    document.documentElement.style.background = bg;
+    document.body.style.background = bg;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', (THEMES[tk] || THEMES.shadow).bg);
+      metaTheme.setAttribute('content', bg);
     }
   }, [tk]);
 
@@ -509,7 +512,7 @@ export default function App() {
             role="status"
             style={{
               position: 'absolute',
-              top: 'max(14px, env(safe-area-inset-top))',
+              top: 'calc(env(safe-area-inset-top, 0px) + 12px)',
               left: 14,
               right: 14,
               background: 'var(--bg-elevated, #12121a)',

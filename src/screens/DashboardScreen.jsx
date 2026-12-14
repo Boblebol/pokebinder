@@ -196,7 +196,7 @@ export default function DashboardScreen({ col, setCol, theme, onNavigateToSucces
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ flex: 1, overflow: 'auto', padding: 'max(14px, env(safe-area-inset-top)) 16px 24px' }}>
+      <div style={{ flex: 1, overflow: 'auto', padding: '14px 16px 24px' }}>
         {/* Title */}
         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15, marginBottom: 10 }}>
           Ma Progression

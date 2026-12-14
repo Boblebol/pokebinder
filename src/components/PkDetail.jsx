@@ -175,7 +175,7 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: 'max(12px, env(safe-area-inset-top)) 14px 10px',
+        padding: '12px 14px 10px',
         background: `linear-gradient(180deg, ${hexToRgba(currentTc, 0.22)}, transparent)`,
         flexShrink: 0,
         zIndex: 2

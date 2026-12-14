@@ -82,7 +82,7 @@ function BadgeDetail({ badge, col, theme, onBack }) {
       {/* Fond dégradé */}
       <div style={{
         background: `linear-gradient(180deg, ${hexToRgba(bc, 0.22)}, transparent 60%)`,
-        padding: 'max(16px, env(safe-area-inset-top)) 16px 20px'
+        padding: '16px 16px 20px'
       }}>
         <button
           ref={backBtnRef}
@@ -735,7 +735,7 @@ export default function SuccesScreen({
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* En-tête */}
-      <div style={{ flexShrink: 0, padding: 'max(14px, env(safe-area-inset-top)) 16px 8px' }}>
+      <div style={{ flexShrink: 0, padding: '14px 16px 8px' }}>
         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>
           Succès &amp; Badges
         </h1>
