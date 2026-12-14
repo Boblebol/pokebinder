@@ -4,6 +4,16 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [4.0.1] - 2026-12-14
+
+### Corrigé
+
+- **Transition d'ouverture des fiches Pokémon & Badges (`usePresence`, `PkDetail`, `BadgeDetail`)** :
+  - Suppression de l'annulation du double `requestAnimationFrame` dans `usePresence` (causée par `mounted` dans les dépendances de `useEffect`).
+  - Décalage du focus clavier après l'animation avec `{ preventScroll: true }` pour empêcher WebKit/iOS de forcer le scroll vers le bouton hors-écran pendant le slide-in.
+  - Décalage du chargement dynamique des données lourdes (`pokedexEntries.js`, ~770 Ko) après la fin de l'animation de 320 ms pour garantir 60 fps à l'ouverture.
+- **Swipe-to-dismiss sans flash (`useSwipeDismiss`, `UnlockToast`)** : maintien de la position hors-écran jusqu'au démontage (plus de retour éclair à `0` avant disparition) et clé unique par toast en file d'attente.
+
 ## [4.0.0] - 2026-12-14
 
 ### Ajouté

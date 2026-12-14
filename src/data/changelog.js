@@ -1,6 +1,15 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '4.0.1',
+    date: '2026-12-14',
+    title: 'Correctif Fluidité Ouverture Fiches Pokémon',
+    items: [
+      '🍎 Ouverture fluide à 60 fps des fiches Pokémon & Badges : suppression du double déclenchement d\'animation, du saut de focus iOS et du chargement bloquant pendant le slide-in',
+      '👆 Swipe retour & fermeture de toasts sans flash de retour avant disparition',
+    ],
+  },
+  {
     version: '4.0.0',
     date: '2026-12-14',
     title: 'Animations & Gestes Natifs iOS (Emil Kowalski)',
