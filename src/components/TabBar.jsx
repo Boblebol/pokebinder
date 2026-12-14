@@ -82,7 +82,9 @@ export default function TabBar({ tab, setTab, accent }) {
         borderTop: '1px solid var(--border-subtle, rgba(255, 255, 255, .11))',
         display: 'flex',
         alignItems: 'stretch',
-        flexShrink: 0
+        flexShrink: 0,
+        position: 'relative',
+        zIndex: 20
       }}
     >
       {TABS.map(t => {

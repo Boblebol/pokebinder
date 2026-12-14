@@ -283,7 +283,7 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
           data-tour="pokedex-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))',
             gap: 8,
             alignContent: 'start'
           }}

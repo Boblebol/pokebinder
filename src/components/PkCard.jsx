@@ -20,59 +20,10 @@ const PkCard = React.memo(function PkCard({ p, status, onTap, onStatusCycle, isF
         border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.11))',
         display: 'flex',
         flexDirection: 'column',
+        minWidth: 0,
         height: '100%'
       }}
     >
-      {/* Top row: #ID + standalone status cycle button (no nested interactive elements) */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: '6px 6px 2px',
-        gap: 4
-      }}>
-        <span style={{
-          fontSize: 11,
-          fontWeight: 600,
-          fontVariantNumeric: 'tabular-nums',
-          color: 'var(--text-muted, rgba(255, 255, 255, 0.62))'
-        }}>
-          #{padId}
-        </span>
-
-        <button
-          type="button"
-          data-tour={isFirst ? 'status-btn' : undefined}
-          aria-label={`Statut de ${p.name} : ${sc.label}. Appuyer pour changer`}
-          onClick={() => {
-            if (onStatusCycle) {
-              const next = !status ? 'en main' : status === 'en main' ? 'rangé' : null;
-              onStatusCycle(p.id, next);
-            }
-          }}
-          className="interactive-card"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 3,
-            color: status ? sc.color : 'var(--text-muted, rgba(255, 255, 255, 0.62))',
-            fontSize: 10,
-            fontWeight: 700,
-            background: status ? hexToRgba(sc.color, 0.14) : 'rgba(255, 255, 255, 0.06)',
-            border: `1px solid ${status ? hexToRgba(sc.color, 0.35) : 'rgba(255, 255, 255, 0.12)'}`,
-            borderRadius: 12,
-            padding: '4px 7px',
-            minHeight: 28,
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-            lineHeight: 1
-          }}
-        >
-          <span aria-hidden="true" style={{ fontSize: 11 }}>{sc.icon}</span>
-          <span>{sc.label}</span>
-        </button>
-      </div>
-
       {/* Main clickable body opening Pokémon detail */}
       <button
         type="button"
@@ -85,15 +36,33 @@ const PkCard = React.memo(function PkCard({ p, status, onTap, onStatusCycle, isF
           alignItems: 'center',
           flex: 1,
           width: '100%',
+          minWidth: 0,
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          padding: '2px 6px 8px',
+          padding: '6px 6px 8px',
           fontFamily: 'inherit',
           color: 'inherit'
         }}
       >
-        <PkImg p={p} sz={64} eager={eager} />
+        <div style={{
+          width: '100%',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 2
+        }}>
+          <span style={{
+            fontSize: 10,
+            fontWeight: 600,
+            fontVariantNumeric: 'tabular-nums',
+            color: 'var(--text-muted, rgba(255, 255, 255, 0.62))'
+          }}>
+            #{padId}
+          </span>
+        </div>
+
+        <PkImg p={p} sz={62} eager={eager} />
         <div style={{
           marginTop: 4,
           marginBottom: 5,
@@ -103,9 +72,11 @@ const PkCard = React.memo(function PkCard({ p, status, onTap, onStatusCycle, isF
           color: 'var(--text-primary, #fff)',
           lineHeight: 1.25,
           minHeight: 28,
+          width: '100%',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center'
+          justifyContent: 'center',
+          wordBreak: 'break-word'
         }}>
           {p.name}
         </div>
@@ -121,7 +92,42 @@ const PkCard = React.memo(function PkCard({ p, status, onTap, onStatusCycle, isF
         </div>
       </button>
 
-      <div style={{ height: 3, background: status ? sc.color : 'rgba(255,255,255,0.08)' }} />
+      {/* Full-width standalone status cycle button (no overflow on 3-col mobile or 4-digit IDs) */}
+      <button
+        type="button"
+        data-tour={isFirst ? 'status-btn' : undefined}
+        aria-label={`Statut de ${p.name} : ${sc.label}. Appuyer pour changer`}
+        onClick={() => {
+          if (onStatusCycle) {
+            const next = !status ? 'en main' : status === 'en main' ? 'rangé' : null;
+            onStatusCycle(p.id, next);
+          }
+        }}
+        className="interactive-card"
+        style={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 4,
+          color: status ? sc.color : 'var(--text-muted, rgba(255, 255, 255, 0.68))',
+          fontSize: 10,
+          fontWeight: 700,
+          background: status ? hexToRgba(sc.color, 0.14) : 'rgba(255, 255, 255, 0.04)',
+          border: 'none',
+          borderTop: `1px solid ${status ? hexToRgba(sc.color, 0.32) : 'var(--border-subtle, rgba(255, 255, 255, 0.09))'}`,
+          borderBottom: `2.5px solid ${status ? sc.color : 'rgba(255, 255, 255, 0.08)'}`,
+          padding: '6px 4px',
+          minHeight: 30,
+          cursor: 'pointer',
+          fontFamily: 'inherit',
+          lineHeight: 1,
+          whiteSpace: 'nowrap'
+        }}
+      >
+        <span aria-hidden="true" style={{ fontSize: 11 }}>{sc.icon}</span>
+        <span>{sc.label}</span>
+      </button>
     </article>
   );
 });
