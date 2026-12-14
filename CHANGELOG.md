@@ -4,6 +4,24 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [4.0.0] - 2026-12-14
+
+### Ajouté
+
+- **NavigationStack iOS & Edge-Swipe Back** (`PkDetail`, `BadgeDetail`, `usePresence`, `useSwipeDismiss`) : transitions push/pop asymétriques (`320ms` entrée / `210ms` sortie, courbe iOS `cubic-bezier(0.32, 0.72, 0, 1)`), geste de retour depuis le bord gauche avec suivi 1:1 du doigt, projection d'inertie et assombrissement synchronisé de l'arrière-plan.
+- **Toasts façon Sonner / Dynamic Island (`UnlockToast`)** : glisser vers le haut pour fermer avec suivi 1:1, transitions d'entrée/sortie douces et effet de pile visuelle quand plusieurs déblocages se succèdent.
+- **Bottom Sheet iOS (style Vaul)** sur la confirmation de réinitialisation (`SettingsScreen`) : ouverture depuis le bas, grabber iOS, fond flouté synchronisé et glisser vers le bas pour fermer.
+- **Segmented Control glissant (`UISegmentedControl`)** sur Pokédex et Succès (`National` / `Régional`) animé en GPU (`translate3d`).
+- **TabBar translucide iOS (`UIVisualEffectView`)** : matériau `backdrop-filter: blur(22px) saturate(180%)`, icônes pleines sur l'onglet actif avec micro-pop et prise en charge `prefers-reduced-transparency`.
+- **En-têtes réactifs au scroll** (`PokedexScreen`, `BindersScreen`, `SuccesScreen`) : séparateur subtil et verre translucide dès que la liste défile dessous.
+- **Suite de tests unitaires motion** (`tests/motion.test.js`) couvrant `rubberband`, `project` et `shouldDismissGesture` (17 tests au total).
+
+### Modifié
+
+- **Animations 100 % GPU sans layout thrash** : `UISwitch` migré de `left` vers `transform: translate3d` (+ étirement subtil au toucher), barres de stats `PkDetail` et progression classeur migrées de `width` vers `transform: scaleX`, suppression de `transition: all` sur le backdrop de `ProductTour`.
+- **Ergonomie mobile native** : `:hover` cantonné à `@media (hover: hover) and (pointer: fine)` (zéro sticky hover sur iPhone), `touch-action: manipulation`, `overscroll-behavior: contain` sur les zones scrollables, micro-pop sur les changements de statut (`○ → ✋ → ✓`).
+- **Accessibilité motion (`prefers-reduced-motion`)** : remplacement des translations et rebonds par des fondus `opacity` doux (`150ms`) tout en préservant les retours visuels d'état.
+
 ## [3.0.4] - 2026-12-14
 
 ### Corrigé

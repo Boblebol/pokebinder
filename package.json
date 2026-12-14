@@ -1,7 +1,7 @@
 {
   "name": "pokebinder",
   "private": true,
-  "version": "3.0.4",
+  "version": "4.0.0",
   "description": "PWA mobile-first pour suivre une collection Pokémon et préparer des classeurs physiques.",
   "license": "MIT",
   "author": "Boblebol",

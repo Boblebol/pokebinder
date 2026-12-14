@@ -1,6 +1,17 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '4.0.0',
+    date: '2026-12-14',
+    title: 'Animations & Gestes Natifs iOS (Emil Kowalski)',
+    items: [
+      '🍎 Navigation iOS fluide : animations d\'entrée/sortie sur les fiches Pokémon & Badges + geste retour depuis le bord gauche (edge-swipe) avec suivi 1:1 du doigt',
+      '🪟 TabBar translucide façon iOS (blur + icônes remplies actives), Segmented Control glissant (National/Régional) et en-têtes glass au scroll',
+      '🔔 Toasts de déblocage façon Dynamic Island / Sonner (glisser vers le haut pour fermer + pile visuelle) et Bottom Sheet iOS (style Vaul) sur la réinitialisation',
+      '⚡ Animations 100 % GPU (UISwitch, barres de stats à la volée, progression classeur), zéro sticky-hover sur iPhone et support propre de prefers-reduced-motion & prefers-reduced-transparency',
+    ],
+  },
+  {
     version: '3.0.4',
     date: '2026-12-14',
     title: 'Barre Supérieure Fiche Pokémon & Badges',
