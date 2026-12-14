@@ -515,7 +515,7 @@ export default function App() {
             role="status"
             style={{
               position: 'absolute',
-              top: 'calc(env(safe-area-inset-top, 0px) + 12px)',
+              top: 'calc(env(safe-area-inset-top, 0px) + 28px)',
               left: 14,
               right: 14,
               background: 'var(--bg-elevated, #12121a)',

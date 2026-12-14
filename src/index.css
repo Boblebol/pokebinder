@@ -123,12 +123,11 @@ input[type=range] {
   background: var(--bg);
 }
 
-/* Dedicated iOS status bar safe-area cap (0px & clipped when safe-area-inset-top is 0) */
+/* Dedicated iOS status bar safe-area cap (0px when safe-area-inset-top is 0) */
 .pwa-status-bar {
   height: env(safe-area-inset-top, 0px);
   flex-shrink: 0;
-  background: #000000;
-  box-shadow: inset 0 -1px 0 var(--border-subtle);
+  background: var(--bg);
   overflow: hidden;
 }
 
@@ -148,6 +147,13 @@ input[type=range] {
   nav {
     -webkit-user-select: none;
     user-select: none;
+  }
+}
+
+/* Extra top clearance on mobile standalone PWA to stay below iOS status-bar / Dynamic Island fade */
+@media (display-mode: standalone) and (pointer: coarse) {
+  .pwa-status-bar {
+    height: calc(env(safe-area-inset-top, 0px) + 20px);
   }
 }
 
