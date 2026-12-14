@@ -5,12 +5,9 @@ export { REGIONS } from './regions.js';
 export { POKEMON_RAW } from './pokemon.js';
 export { EVOLUTIONS_RAW } from './evolutions.js';
 export { STATS } from './stats.js';
-export { PDEX } from './pokedexEntries.js';
 export { TRAINERS } from './trainers.js';
 export { ACHIEVEMENTS } from './achievements.js';
 export { TYPE_COLORS, TYPE_TEXT_COLORS, TYPE_LABELS, STATUS_CONFIG, getTypeEffectiveness } from './types.js';
-export { POKEMON_FORMS } from './pokemonForms.js';
-export { PKM_DETAILS } from './pokemonDetails.js';
 export { BADGES } from './badges.js';
 
 
