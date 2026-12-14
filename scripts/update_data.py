@@ -306,23 +306,24 @@ def load_existing_js(file_path: str, var_name: str):
     try:
         with open(file_path, "r", encoding="utf-8") as f:
             content = f.read()
-        match = re.search(rf"export\s+const\s+{var_name}\s*=\s*(.*?);", content, re.DOTALL)
+        # Match up to the final terminating semicolon (greedy) so semicolons inside strings don't truncate
+        match = re.search(rf"export\s+const\s+{re.escape(var_name)}\s*=\s*(.+)\s*;\s*$", content, re.DOTALL)
         if not match:
             return None
         raw_val = match.group(1).strip()
-        raw_val = re.sub(r"//.*", "", raw_val)
-        raw_val = raw_val.replace("null", "None")
-        raw_val = raw_val.replace("true", "True")
-        raw_val = raw_val.replace("false", "False")
-        
-        # Robust JS-to-Python converter: match strings or keys
-        pattern = r'(\"(?:\\.|[^"\\])*\"|\'(?:\\.|[^\'\\])*\')|([a-zA-Z_][a-zA-Z0-9_]*|\d+)\s*:'
+        # Strip only standalone line comments (not URLs like https://)
+        raw_val = re.sub(r"(?m)^\s*//.*$", "", raw_val)
+        # Convert JS keywords outside string literals
+        token_pattern = r'(\"(?:\\.|[^"\\])*\"|\'(?:\\.|[^\'\\])*\')|([a-zA-Z_][a-zA-Z0-9_]*|\d+)\s*:|\b(null|true|false)\b'
+        kw_map = {"null": "None", "true": "True", "false": "False"}
         def replacer(m):
             if m.group(1):
                 return m.group(1)
-            return f'"{m.group(2)}":'
-            
-        raw_val = re.sub(pattern, replacer, raw_val)
+            if m.group(2):
+                return f'"{m.group(2)}":'
+            return kw_map[m.group(3)]
+
+        raw_val = re.sub(token_pattern, replacer, raw_val)
         parsed = ast.literal_eval(raw_val)
         if isinstance(parsed, dict):
             return {int(k) if str(k).isdigit() else k: v for k, v in parsed.items()}
@@ -437,10 +438,11 @@ def import_data(
     # --- 1. Generate regions.js ---
     typer.secho("\n🌍 Generating src/data/regions.js...", fg=typer.colors.BLUE, bold=True)
     regions = bundle.pokedex.meta.regions
-    regions_code = "export const REGIONS = [\n"
-    for idx, r in enumerate(regions):
-        regions_code += f"  {{ id: '{r.id}', name: '{r.label_fr}', ci: {idx}, range: [{r.low}, {r.high}] }},\n"
-    regions_code = regions_code.rstrip(",\n") + "\n];\n"
+    regions_entries = [
+        {"id": r.id, "name": r.label_fr, "ci": idx, "range": [r.low, r.high]}
+        for idx, r in enumerate(regions)
+    ]
+    regions_code = "export const REGIONS = " + json.dumps(regions_entries, ensure_ascii=False, indent=2) + ";\n"
     with open("src/data/regions.js", "w", encoding="utf-8") as f:
         f.write(regions_code)
     typer.secho(f"  ✓ Saved {len(regions)} regions.", fg=typer.colors.GREEN)
