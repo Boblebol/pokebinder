@@ -1,7 +1,7 @@
 {
   "name": "pokebinder",
   "private": true,
-  "version": "2.2.0",
+  "version": "3.0.0",
   "description": "PWA mobile-first pour suivre une collection Pokémon et préparer des classeurs physiques.",
   "license": "MIT",
   "author": "Boblebol",
@@ -30,7 +30,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "pnpm lint && pnpm build",
+    "test": "node --test tests/*.test.js",
+    "check": "pnpm lint && pnpm test && pnpm build",
     "lint": "eslint .",
     "preview": "vite preview"
   },

@@ -1,5 +1,7 @@
-const CACHE_NAME = 'pokeclasseur-cache-v2.2.0';
-const PRECACHE_ASSETS = [
+const CACHE_NAME = 'pokeclasseur-cache-v3.0.0';
+const IMAGE_CACHE = 'pokeclasseur-images-v1';
+
+const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/icon.svg',
@@ -12,76 +14,98 @@ const PRECACHE_ASSETS = [
   '/fonts/press-start-2p-latin-ext.woff2'
 ];
 
+// Injecté automatiquement au build par vite.config.js
+const BUILD_ASSETS = /*__PRECACHE_BUILD_ASSETS__*/ [];
+
+const ALLOWED_IMAGE_ORIGINS = new Set([
+  'https://assets.pokemon.com',
+  'https://raw.githubusercontent.com',
+  'https://play.pokemonshowdown.com',
+  'https://archives.bulbagarden.net'
+]);
+
 self.addEventListener('install', (event) => {
+  const assetsToCache = [...new Set([...STATIC_ASSETS, ...BUILD_ASSETS])];
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS);
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(assetsToCache))
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
-            return caches.delete(cache);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches.keys()
+      .then((cacheNames) =>
+        Promise.all(
+          cacheNames.map((name) => {
+            if (name !== CACHE_NAME && name !== IMAGE_CACHE) {
+              return caches.delete(name);
+            }
+            return null;
+          })
+        )
+      )
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
-  // Cache ONLY GET requests
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
-
-  // Cache assets from our origin or pokemon official assets CDN
   const isSelfOrigin = url.origin === self.location.origin;
-  const isPokemonAssets = url.origin === 'https://assets.pokemon.com';
+  const isImageCdn = ALLOWED_IMAGE_ORIGINS.has(url.origin);
 
-  if (isSelfOrigin || isPokemonAssets) {
+  // 1. Navigation HTML: Network-First (évite les chunks orphelins après déploiement)
+  if (event.request.mode === 'navigate' && isSelfOrigin) {
     event.respondWith(
-      caches.match(event.request).then((cachedResponse) => {
-        if (cachedResponse) {
-          // Stale-While-Revalidate: serve cached version, update cache in background
-          fetch(event.request).then((networkResponse) => {
-            if (networkResponse.status === 200) {
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(event.request, networkResponse);
-              });
-            }
-          }).catch(() => {/* Ignore network errors on background refresh */});
-
-          return cachedResponse;
-        }
-
-        // Cache miss: fetch from network and store in cache
-        return fetch(event.request).then((networkResponse) => {
-          if (networkResponse.status === 200) {
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse.ok) {
             const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, clone);
-            });
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
           }
           return networkResponse;
-        }).catch((err) => {
-          // If offline and request is page navigation, return cached index
-          if (event.request.mode === 'navigate') {
-            return caches.match('/index.html');
+        })
+        .catch(() => caches.match('/index.html'))
+    );
+    return;
+  }
+
+  // 2. Images CDN externes: Cache-First avec support des réponses opaques (status === 0)
+  if (isImageCdn) {
+    event.respondWith(
+      caches.open(IMAGE_CACHE).then((cache) =>
+        cache.match(event.request).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((networkResponse) => {
+            if (networkResponse.ok || networkResponse.type === 'opaque') {
+              cache.put(event.request, networkResponse.clone());
+            }
+            return networkResponse;
+          });
+        })
+      )
+    );
+    return;
+  }
+
+  // 3. Assets applicatifs même origine (JS, CSS, fonts, icônes): Cache-First puis réseau
+  if (isSelfOrigin) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((networkResponse) => {
+          if (networkResponse.ok) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
           }
-          throw err;
+          return networkResponse;
         });
       })
     );
   }
 });
 
-// Skip waiting dynamically when instructed by the app
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();

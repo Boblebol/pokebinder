@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { hexToRgba } from '../utils/color.js';
 
 export const TOUR_STEPS = [
   {
@@ -26,7 +27,7 @@ export const TOUR_STEPS = [
   },
   {
     title: "Le bouton statut 🔄",
-    desc: "Ce petit bouton change l'état de la carte :\n○ Manquant → ✋ En main → ✓ Rangé → ○\nUtilisez-le pour tracker rapidement vos cartes !",
+    desc: "Ce bouton change l'état de la carte :\n○ Manquant → ✋ En main → ✓ Rangé → ○\nUtilisez-le pour suivre rapidement vos cartes !",
     tab: "pokedex",
     target: '[data-tour="status-btn"]',
     position: "below",
@@ -42,7 +43,7 @@ export const TOUR_STEPS = [
   },
   {
     title: "Badges & Succès 🏅",
-    desc: "Relevez des défis ! Collectez l'équipe complète d'un Champion d'Arène pour débloquer son badge. Des succès spéciaux vous attendent aussi !",
+    desc: "Relevez des défis ! Collectez l'équipe complète d'un Champion d'Arène pour débloquer son badge. Des succès régionaux et globaux vous attendent aussi !",
     tab: "succes",
     target: '[data-tour="tabbar"]',
     position: "above",
@@ -73,25 +74,21 @@ export const TOUR_STEPS = [
   }
 ];
 
-/**
- * Get the bounding rect of a target element relative to the .dev container.
- * Falls back to viewport-relative if .dev is not found.
- */
 function getRelativeRect(targetEl) {
-  const devEl = document.querySelector('.dev');
+  const shellEl = document.querySelector('.app-shell, .dev');
   const targetRect = targetEl.getBoundingClientRect();
 
-  if (devEl) {
-    const devRect = devEl.getBoundingClientRect();
+  if (shellEl) {
+    const shellRect = shellEl.getBoundingClientRect();
     return {
-      top: targetRect.top - devRect.top,
-      left: targetRect.left - devRect.left,
+      top: targetRect.top - shellRect.top,
+      left: targetRect.left - shellRect.left,
       width: targetRect.width,
       height: targetRect.height,
-      bottom: devRect.height - (targetRect.bottom - devRect.top),
-      right: devRect.width - (targetRect.right - devRect.left),
-      devWidth: devRect.width,
-      devHeight: devRect.height
+      bottom: shellRect.height - (targetRect.bottom - shellRect.top),
+      right: shellRect.width - (targetRect.right - shellRect.left),
+      shellWidth: shellRect.width,
+      shellHeight: shellRect.height
     };
   }
 
@@ -102,285 +99,188 @@ function getRelativeRect(targetEl) {
     height: targetRect.height,
     bottom: window.innerHeight - targetRect.bottom,
     right: window.innerWidth - targetRect.right,
-    devWidth: window.innerWidth,
-    devHeight: window.innerHeight
+    shellWidth: window.innerWidth,
+    shellHeight: window.innerHeight
   };
 }
 
 export default function ProductTour({ step, onNext, onPrev, onClose, theme }) {
   const current = TOUR_STEPS[step];
   const [rect, setRect] = useState(null);
-  const [tabbarRect, setTabbarRect] = useState(null);
-  const [animKey, setAnimKey] = useState(0);
-  const tooltipRef = useRef(null);
+  const nextBtnRef = useRef(null);
 
   const target = current?.target || null;
-  const isTabbarStep = step === 5 || step === 6 || step === 7;
 
-  // Measure target element position
   useEffect(() => {
-    const timers = [];
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
+  useEffect(() => {
+    nextBtnRef.current?.focus();
+  }, [step]);
+
+  useEffect(() => {
     if (!target) {
-      setRect(null);
-    } else {
-      timers.push(setTimeout(() => {
-        const el = document.querySelector(target);
-        if (el) {
-          el.scrollIntoView({ behavior: 'auto', block: 'nearest' });
-          setRect(getRelativeRect(el));
-        } else {
-          setRect(null);
-        }
-      }, 180));
+      const id = setTimeout(() => setRect(null), 0);
+      return () => clearTimeout(id);
     }
 
-    // Measure TabBar if needed (steps 6, 7, 8 -> step indices 5, 6, 7)
-    if (isTabbarStep) {
-      timers.push(setTimeout(() => {
-        const el = document.querySelector('[data-tour="tabbar"]');
-        if (el) {
-          setTabbarRect(getRelativeRect(el));
-        } else {
-          setTabbarRect(null);
-        }
-      }, 180));
-    } else {
-      setTabbarRect(null);
-    }
-
-    setAnimKey(k => k + 1);
-    return () => timers.forEach(clearTimeout);
-  }, [step, target, isTabbarStep]);
-
-  // Recalculate on resize and scroll
-  useEffect(() => {
-    const handleUpdate = () => {
-      if (target) {
-        const el = document.querySelector(target);
-        if (el) {
-          setRect(getRelativeRect(el));
-        }
-      }
-      if (isTabbarStep) {
-        const el = document.querySelector('[data-tour="tabbar"]');
-        if (el) {
-          setTabbarRect(getRelativeRect(el));
-        }
+    const measure = () => {
+      const el = document.querySelector(target);
+      if (el) {
+        el.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        setRect(getRelativeRect(el));
+      } else {
+        setRect(null);
       }
     };
 
-    window.addEventListener('resize', handleUpdate);
-    window.addEventListener('scroll', handleUpdate, { capture: true, passive: true });
+    const timer = setTimeout(measure, 180);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, { capture: true, passive: true });
     return () => {
-      window.removeEventListener('resize', handleUpdate);
-      window.removeEventListener('scroll', handleUpdate, { capture: true });
+      clearTimeout(timer);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, { capture: true });
     };
-  }, [target, isTabbarStep]);
+  }, [step, target]);
 
   if (!current) return null;
 
   const isLast = step === TOUR_STEPS.length - 1;
   const isFirst = step === 0;
-  const hasTarget = !!target;
+  const hasTarget = !!target && !!rect;
   const pad = current.padding || 8;
 
-  // Compute spotlight cutout styles
-  const spotlightStyle = rect ? {
+  // Single uniform backdrop via 4 non-overlapping panels around the spotlight (no double/triple box-shadow dimming)
+  const backdropStyle = {
     position: 'absolute',
-    top: rect.top - pad,
-    left: rect.left - pad,
-    width: rect.width + pad * 2,
-    height: rect.height + pad * 2,
-    borderRadius: 14,
-    border: `2px solid ${theme.accent}55`,
-    zIndex: 2000,
-    pointerEvents: 'none',
-    animation: 'spotlightPulse 2s ease-in-out infinite',
-    transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)'
-  } : null;
+    background: 'rgba(0, 0, 0, 0.65)',
+    zIndex: 1999,
+    pointerEvents: 'auto',
+    transition: 'all 0.25s ease'
+  };
 
-  // Compute tooltip position
   const getTooltipPosition = () => {
-    if (!hasTarget || !rect) {
-      // Center the tooltip
+    if (!hasTarget) {
       return {
         position: 'absolute',
         top: '50%',
         left: 16,
         right: 16,
-        transform: 'translateY(-50%)',
+        transform: 'translateY(-50%)'
       };
     }
 
-    const tooltipHeight = 200; // approximate max height
-    const margin = 14;
+    const shellH = rect.shellHeight || window.innerHeight;
+    const tooltipApproxH = 210;
+    const margin = 12;
+    const spaceAbove = rect.top - pad - margin;
+    const spaceBelow = shellH - (rect.top + rect.height + pad + margin);
 
-    if (current.position === 'above' || (current.position !== 'below' && rect.top > tooltipHeight + margin + pad)) {
-      // Place above the spotlight
+    const placeAbove =
+      (current.position === 'above' && spaceAbove >= 140) ||
+      (current.position !== 'below' && spaceAbove >= tooltipApproxH) ||
+      spaceBelow < 140;
+
+    if (placeAbove) {
       return {
         position: 'absolute',
-        bottom: (rect.devHeight || 844) - rect.top + pad + margin,
+        bottom: Math.max(12, shellH - rect.top + pad + margin),
         left: 16,
-        right: 16,
-      };
-    } else {
-      // Place below the spotlight
-      return {
-        position: 'absolute',
-        top: rect.top + rect.height + pad + margin,
-        left: 16,
-        right: 16,
+        right: 16
       };
     }
+
+    return {
+      position: 'absolute',
+      top: Math.min(shellH - 220, rect.top + rect.height + pad + margin),
+      left: 16,
+      right: 16
+    };
   };
 
   const tooltipPos = getTooltipPosition();
 
-  // Format description with line breaks
-  const formatDesc = (text) => {
-    return text.split('\n').map((line, i) => (
+  const formatDesc = (text) =>
+    text.split('\n').map((line, i) => (
       <React.Fragment key={i}>
         {i > 0 && <br />}
         {line}
       </React.Fragment>
     ));
-  };
 
   return (
-    <>
-      {/* Backdrop - different for spotlight vs full overlay */}
-      {hasTarget && rect ? (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Guide de découverte : ${current.title}`}
+      style={{ position: 'absolute', inset: 0, zIndex: 1998, pointerEvents: 'none' }}
+    >
+      {hasTarget ? (
         <>
-          {/* Spotlight cutout outline (purely decorative) */}
-          <div style={spotlightStyle} />
-
-          {/* Secondary Spotlight for TabBar (Steps 6, 7, 8) */}
-          {tabbarRect && (!rect || rect.top !== tabbarRect.top) && (
-            <div
-              style={{
-                position: 'absolute',
-                top: tabbarRect.top - 6,
-                left: tabbarRect.left - 6,
-                width: tabbarRect.width + 12,
-                height: tabbarRect.height + 12,
-                borderRadius: 14,
-                border: `2px solid ${theme.accent}55`,
-                zIndex: 2000,
-                pointerEvents: 'none',
-                animation: 'spotlightPulse 2s ease-in-out infinite',
-                transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)'
-              }}
-            />
-          )}
-
-          {/* 4 Backdrop Panels around the spotlight */}
-          {/* Top Panel */}
+          {/* Spotlight outline ONLY (no 9999px box-shadow) */}
           <div
-            onClick={onClose}
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: '100%',
-              height: Math.max(0, rect.top - pad),
-              background: 'rgba(0, 0, 0, 0.6)',
-              backdropFilter: 'blur(3px)',
-              WebkitBackdropFilter: 'blur(3px)',
-              zIndex: 1999,
-              pointerEvents: 'auto',
-              transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)'
-            }}
-          />
-          {/* Bottom Panel */}
-          <div
-            onClick={onClose}
-            style={{
-              position: 'absolute',
-              top: rect.top + rect.height + pad,
-              left: 0,
-              width: '100%',
-              bottom: tabbarRect && (!rect || rect.top !== tabbarRect.top)
-                ? (rect.devHeight || 844) - (tabbarRect.top - 6)
-                : 0,
-              background: 'rgba(0, 0, 0, 0.6)',
-              backdropFilter: 'blur(3px)',
-              WebkitBackdropFilter: 'blur(3px)',
-              zIndex: 1999,
-              pointerEvents: 'auto',
-              transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)'
-            }}
-          />
-          {/* Left Panel */}
-          <div
-            onClick={onClose}
+            aria-hidden="true"
             style={{
               position: 'absolute',
               top: rect.top - pad,
-              left: 0,
-              width: Math.max(0, rect.left - pad),
+              left: rect.left - pad,
+              width: rect.width + pad * 2,
               height: rect.height + pad * 2,
-              background: 'rgba(0, 0, 0, 0.6)',
-              backdropFilter: 'blur(3px)',
-              WebkitBackdropFilter: 'blur(3px)',
-              zIndex: 1999,
-              pointerEvents: 'auto',
-              transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)'
+              borderRadius: 14,
+              border: `2px solid ${theme.accent}`,
+              zIndex: 2000,
+              pointerEvents: 'none',
+              animation: 'spotlightRing 2s ease-in-out infinite',
+              transition: 'all 0.25s ease'
             }}
           />
-          {/* Right Panel */}
+
+          {/* 4 clean non-overlapping backdrop panels */}
           <div
             onClick={onClose}
-            style={{
-              position: 'absolute',
-              top: rect.top - pad,
-              left: rect.left + rect.width + pad,
-              right: 0,
-              height: rect.height + pad * 2,
-              background: 'rgba(0, 0, 0, 0.6)',
-              backdropFilter: 'blur(3px)',
-              WebkitBackdropFilter: 'blur(3px)',
-              zIndex: 1999,
-              pointerEvents: 'auto',
-              transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)'
-            }}
+            style={{ ...backdropStyle, top: 0, left: 0, right: 0, height: Math.max(0, rect.top - pad) }}
+          />
+          <div
+            onClick={onClose}
+            style={{ ...backdropStyle, top: rect.top + rect.height + pad, left: 0, right: 0, bottom: 0 }}
+          />
+          <div
+            onClick={onClose}
+            style={{ ...backdropStyle, top: rect.top - pad, left: 0, width: Math.max(0, rect.left - pad), height: rect.height + pad * 2 }}
+          />
+          <div
+            onClick={onClose}
+            style={{ ...backdropStyle, top: rect.top - pad, left: rect.left + rect.width + pad, right: 0, height: rect.height + pad * 2 }}
           />
         </>
       ) : (
-        /* Full dark overlay when no target */
         <div
           onClick={onClose}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: 'rgba(0, 0, 0, 0.6)',
-            backdropFilter: 'blur(3px)',
-            WebkitBackdropFilter: 'blur(3px)',
-            zIndex: 1999,
-            pointerEvents: 'auto'
-          }}
+          style={{ ...backdropStyle, inset: 0 }}
         />
       )}
 
       {/* Tooltip Card */}
       <div
-        key={animKey}
-        ref={tooltipRef}
+        key={step}
         style={{
           ...tooltipPos,
-          background: 'rgba(12, 12, 22, 0.97)',
-          backdropFilter: 'blur(24px)',
-          WebkitBackdropFilter: 'blur(24px)',
-          border: `1.5px solid ${theme.accent}44`,
-          borderRadius: 18,
+          background: 'var(--bg-elevated, #12121a)',
+          border: `1.5px solid ${hexToRgba(theme.accent, 0.45)}`,
+          borderRadius: 16,
           padding: '18px 20px 16px',
-          boxShadow: `0 16px 48px rgba(0, 0, 0, 0.7), 0 0 24px ${theme.accent}18`,
+          boxShadow: '0 16px 40px rgba(0, 0, 0, 0.72)',
           zIndex: 2002,
-          animation: 'tourBubbleEnter 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
-          fontFamily: "'DM Sans', sans-serif",
+          animation: 'tourBubbleEnter 0.28s ease',
           pointerEvents: 'auto'
         }}
       >
@@ -392,17 +292,17 @@ export default function ProductTour({ step, onNext, onPrev, onClose, theme }) {
           marginBottom: 10
         }}>
           <div style={{
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: 7,
+            fontSize: 11,
+            fontWeight: 700,
             color: theme.accent,
-            letterSpacing: 1,
-            opacity: 0.8
+            letterSpacing: 0.6,
+            textTransform: 'uppercase',
+            fontVariantNumeric: 'tabular-nums'
           }}>
-            GUIDE · {step + 1} / {TOUR_STEPS.length}
+            Guide · {step + 1} / {TOUR_STEPS.length}
           </div>
 
-          {/* Progress dots */}
-          <div style={{ display: 'flex', gap: 5 }}>
+          <div aria-hidden="true" style={{ display: 'flex', gap: 5 }}>
             {TOUR_STEPS.map((_, i) => (
               <div
                 key={i}
@@ -413,88 +313,74 @@ export default function ProductTour({ step, onNext, onPrev, onClose, theme }) {
                   background: i === step
                     ? theme.accent
                     : i < step
-                      ? `${theme.accent}88`
-                      : 'rgba(255, 255, 255, 0.12)',
-                  transition: 'all 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
-                  cursor: 'default'
+                      ? hexToRgba(theme.accent, 0.55)
+                      : 'rgba(255, 255, 255, 0.16)',
+                  transition: 'width 0.2s ease'
                 }}
               />
             ))}
           </div>
         </div>
 
-        {/* Title */}
-        <div style={{
+        <h2 style={{
           color: '#fff',
           fontSize: 17,
           fontWeight: 700,
           marginBottom: 8,
-          lineHeight: 1.3,
-          letterSpacing: -0.2
+          lineHeight: 1.3
         }}>
           {current.title}
-        </div>
+        </h2>
 
-        {/* Description */}
-        <div style={{
-          color: 'rgba(255, 255, 255, 0.6)',
+        <p style={{
+          color: 'var(--text-secondary, rgba(255, 255, 255, 0.76))',
           fontSize: 13,
-          lineHeight: 1.6,
+          lineHeight: 1.55,
           marginBottom: 18
         }}>
           {formatDesc(current.desc)}
-        </div>
+        </p>
 
-        {/* Controls row */}
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
-          alignItems: 'center'
+          alignItems: 'center',
+          gap: 8
         }}>
-          {/* Skip Button */}
           <button
+            type="button"
             onClick={onClose}
             style={{
               background: 'transparent',
               border: 'none',
-              color: 'rgba(255, 255, 255, 0.3)',
-              fontSize: 12,
+              color: 'var(--text-muted, rgba(255, 255, 255, 0.62))',
+              fontSize: 13,
               fontWeight: 600,
               cursor: 'pointer',
-              padding: '6px 0',
-              fontFamily: 'inherit',
-              transition: 'color 0.2s'
+              padding: '8px 4px',
+              minHeight: 40,
+              fontFamily: 'inherit'
             }}
-            onMouseEnter={e => e.currentTarget.style.color = 'rgba(255, 255, 255, 0.55)'}
-            onMouseLeave={e => e.currentTarget.style.color = 'rgba(255, 255, 255, 0.3)'}
           >
             Passer
           </button>
 
-          {/* Navigation Buttons */}
           <div style={{ display: 'flex', gap: 8 }}>
             {!isFirst && (
               <button
+                type="button"
                 onClick={onPrev}
                 style={{
-                  background: 'rgba(255, 255, 255, 0.07)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  color: 'rgba(255, 255, 255, 0.75)',
-                  padding: '9px 16px',
-                  borderRadius: 11,
-                  fontSize: 12,
+                  background: 'var(--surface-2, rgba(255, 255, 255, 0.09))',
+                  border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.14))',
+                  color: '#fff',
+                  padding: '9px 14px',
+                  minHeight: 40,
+                  borderRadius: 10,
+                  fontSize: 13,
                   fontWeight: 600,
                   cursor: 'pointer',
-                  fontFamily: 'inherit',
-                  transition: 'all 0.2s'
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.11)';
-                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.07)';
-                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.08)';
+                  fontFamily: 'inherit'
                 }}
               >
                 ← Précédent
@@ -502,29 +388,28 @@ export default function ProductTour({ step, onNext, onPrev, onClose, theme }) {
             )}
 
             <button
+              ref={nextBtnRef}
+              type="button"
               onClick={onNext}
+              className="interactive-card"
               style={{
-                background: `linear-gradient(135deg, ${theme.accent}, ${theme.accent}cc)`,
+                background: theme.accent,
                 border: 'none',
-                color: '#fff',
-                padding: '9px 20px',
-                borderRadius: 11,
-                fontSize: 12,
+                color: theme.accentFg || '#0a0a0f',
+                padding: '9px 18px',
+                minHeight: 40,
+                borderRadius: 10,
+                fontSize: 13,
                 fontWeight: 700,
                 cursor: 'pointer',
-                fontFamily: 'inherit',
-                boxShadow: `0 4px 16px ${theme.accent}35`,
-                transition: 'transform 0.12s, box-shadow 0.2s'
+                fontFamily: 'inherit'
               }}
-              onPointerDown={e => e.currentTarget.style.transform = 'scale(0.95)'}
-              onPointerUp={e => e.currentTarget.style.transform = 'scale(1)'}
-              onPointerLeave={e => e.currentTarget.style.transform = 'scale(1)'}
             >
-              {isLast ? "C'est parti ! 🎉" : "Suivant →"}
+              {isLast ? "C'est parti !" : "Suivant →"}
             </button>
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

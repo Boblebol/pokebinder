@@ -963,7 +963,7 @@ export const BADGES = [
     "name": "Albert",
     "role": "Champion d'Arène",
     "badgeName": "Badge Plume",
-    "region": "johto",
+    "region": "gs",
     "city": "Mauville",
     "place": "Arène de Mauville",
     "history": "Albert est le Champion de l'Arène de Mauville. Il a hérité de l'arène de son père et utilise des Pokémon Vol.",

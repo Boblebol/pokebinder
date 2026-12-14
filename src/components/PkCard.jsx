@@ -4,99 +4,83 @@ import TBadge from './TBadge.jsx';
 import { STATUS_CONFIG } from '../data/index.js';
 import { hexToRgba } from '../utils/color.js';
 
-export default function PkCard({ p, status, onTap, onStatusCycle, isFirst }) {
+const PkCard = React.memo(function PkCard({ p, status, onTap, onStatusCycle, isFirst, eager }) {
   const sc = STATUS_CONFIG[status] || STATUS_CONFIG[null];
+  const padId = String(p.id).padStart(3, '0');
 
   return (
-    <div
+    <article
       id={`pk-card-${p.id}`}
       data-tour={isFirst ? 'first-card' : undefined}
-      onClick={() => onTap(p)}
+      className="pk-card-item"
       style={{
-        background: 'rgba(255, 255, 255, 0.05)',
-        borderRadius: 10,
+        background: 'var(--surface-1, rgba(255, 255, 255, 0.05))',
+        borderRadius: 12,
         overflow: 'hidden',
-        cursor: 'pointer',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        transition: 'transform 0.12s',
+        border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.11))',
         display: 'flex',
         flexDirection: 'column',
+        minWidth: 0,
         height: '100%'
       }}
-      onPointerDown={(ev) => {
-        ev.currentTarget.style.transform = 'scale(0.94)';
-      }}
-      onPointerUp={(ev) => {
-        ev.currentTarget.style.transform = 'scale(1)';
-      }}
-      onPointerLeave={(ev) => {
-        ev.currentTarget.style.transform = 'scale(1)';
-      }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+      {/* Main clickable body opening Pokémon detail */}
+      <button
+        type="button"
+        onClick={() => onTap(p)}
+        aria-label={`Ouvrir la fiche de ${p.name} (#${padId})`}
+        className="interactive-card"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          flex: 1,
+          width: '100%',
+          minWidth: 0,
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer',
+          padding: '6px 6px 8px',
+          fontFamily: 'inherit',
+          color: 'inherit'
+        }}
+      >
         <div style={{
+          width: '100%',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          padding: '5px 6px 0'
+          marginBottom: 2
         }}>
-          <div style={{
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: 6,
-            color: 'rgba(255, 255, 255, 0.28)'
+          <span style={{
+            fontSize: 10,
+            fontWeight: 600,
+            fontVariantNumeric: 'tabular-nums',
+            color: 'var(--text-muted, rgba(255, 255, 255, 0.62))'
           }}>
-            #{String(p.id).padStart(3, '0')}
-          </div>
-          <button
-            data-tour={isFirst ? 'status-btn' : undefined}
-            onClick={(ev) => {
-              ev.stopPropagation();
-              if (onStatusCycle) {
-                const next = !status ? 'en main' : status === 'en main' ? 'rangé' : null;
-                onStatusCycle(next);
-              }
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2.5,
-              color: sc.color,
-              fontSize: 7.5,
-              fontWeight: 700,
-              opacity: 0.8,
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: `1px solid ${status ? hexToRgba(sc.color, 0.25) : 'rgba(255,255,255,0.08)'}`,
-              borderRadius: 12,
-              padding: '2px 6px',
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-              transition: 'all 0.12s'
-            }}
-          >
-            <span style={{ fontSize: 9, lineHeight: 1 }}>{sc.icon}</span>
-            <span style={{ fontFamily: 'inherit' }}>{sc.label}</span>
-          </button>
+            #{padId}
+          </span>
         </div>
+
+        <PkImg p={p} sz={62} eager={eager} />
         <div style={{
-          padding: '3px 6px',
-          display: 'flex',
-          justifyContent: 'center'
-        }}>
-          <PkImg p={p} sz={62} />
-        </div>
-        <div style={{
-          padding: '0 5px 3px',
+          marginTop: 4,
+          marginBottom: 5,
           textAlign: 'center',
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: 600,
-          color: 'rgba(255, 255, 255, 0.88)',
-          lineHeight: 1.3,
-          minHeight: 24
+          color: 'var(--text-primary, #fff)',
+          lineHeight: 1.25,
+          minHeight: 28,
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          wordBreak: 'break-word'
         }}>
           {p.name}
         </div>
         <div style={{
-          padding: '0 4px 6px',
           display: 'flex',
           gap: 3,
           justifyContent: 'center',
@@ -106,8 +90,46 @@ export default function PkCard({ p, status, onTap, onStatusCycle, isFirst }) {
             <TBadge key={t} type={t} />
           ))}
         </div>
-      </div>
-      <div style={{ height: 3, background: sc.color }} />
-    </div>
+      </button>
+
+      {/* Full-width standalone status cycle button (no overflow on 3-col mobile or 4-digit IDs) */}
+      <button
+        type="button"
+        data-tour={isFirst ? 'status-btn' : undefined}
+        aria-label={`Statut de ${p.name} : ${sc.label}. Appuyer pour changer`}
+        onClick={() => {
+          if (onStatusCycle) {
+            const next = !status ? 'en main' : status === 'en main' ? 'rangé' : null;
+            onStatusCycle(p.id, next);
+          }
+        }}
+        className="interactive-card"
+        style={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 4,
+          color: status ? sc.color : 'var(--text-muted, rgba(255, 255, 255, 0.68))',
+          fontSize: 10,
+          fontWeight: 700,
+          background: status ? hexToRgba(sc.color, 0.14) : 'rgba(255, 255, 255, 0.04)',
+          border: 'none',
+          borderTop: `1px solid ${status ? hexToRgba(sc.color, 0.32) : 'var(--border-subtle, rgba(255, 255, 255, 0.09))'}`,
+          borderBottom: `2.5px solid ${status ? sc.color : 'rgba(255, 255, 255, 0.08)'}`,
+          padding: '6px 4px',
+          minHeight: 30,
+          cursor: 'pointer',
+          fontFamily: 'inherit',
+          lineHeight: 1,
+          whiteSpace: 'nowrap'
+        }}
+      >
+        <span aria-hidden="true" style={{ fontSize: 11 }}>{sc.icon}</span>
+        <span>{sc.label}</span>
+      </button>
+    </article>
   );
-}
+});
+
+export default PkCard;

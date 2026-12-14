@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import PkImg from './PkImg.jsx';
 import TBadge from './TBadge.jsx';
 import Card from './Card.jsx';
@@ -6,80 +6,137 @@ import Lbl from './Lbl.jsx';
 import {
   STATUS_CONFIG,
   TYPE_COLORS,
+  TYPE_TEXT_COLORS,
   TYPE_LABELS,
-  PDEX,
   STATS,
   TRAINERS,
   PKM,
-  POKEMON_FORMS,
-  getTypeEffectiveness,
-  PKM_DETAILS
+  getTypeEffectiveness
 } from '../data/index.js';
 import { hexToRgba } from '../utils/color.js';
+
+// Cache module-level pour ne charger les gros datasets (PDEX 816 Ko, FORMS 49 Ko, DETAILS 26 Ko) qu'une seule fois à la demande
+let heavyDataPromise = null;
+let heavyDataCache = null;
+
+function loadHeavyData() {
+  if (heavyDataCache) return Promise.resolve(heavyDataCache);
+  if (!heavyDataPromise) {
+    heavyDataPromise = Promise.all([
+      import('../data/pokedexEntries.js'),
+      import('../data/pokemonForms.js'),
+      import('../data/pokemonDetails.js')
+    ]).then(([pdexMod, formsMod, detailsMod]) => {
+      heavyDataCache = {
+        PDEX: pdexMod.PDEX,
+        POKEMON_FORMS: formsMod.POKEMON_FORMS,
+        PKM_DETAILS: detailsMod.PKM_DETAILS
+      };
+      return heavyDataCache;
+    });
+  }
+  return heavyDataPromise;
+}
 
 function getFormDescription(p, form) {
   const name = form.name;
   const typesStr = form.types.map(t => TYPE_LABELS[t] || t).join('/');
-  
-  if (name.includes('M\u00e9ga-') || name.includes(' Mega')) {
-    return `Sous l'effet de la M\u00e9ga-\u00c9volution, ${name} voit sa puissance d\u00e9cupl\u00e9e. Son type devient ${typesStr} et ses statistiques de combat sont consid\u00e9rablement am\u00e9lior\u00e9es.`;
+
+  if (name.includes('Méga-') || name.includes(' Mega')) {
+    return `Sous l'effet de la Méga-Évolution, ${name} voit sa puissance décuplée. Son type devient ${typesStr} et ses statistiques de combat sont considérablement améliorées.`;
   }
   if (name.includes('Gigamax')) {
-    return `Sous sa forme Gigamax, ${name} atteint une taille gigantesque sous l'influence de l'\u00e9nergie Dynamax. Ses capacit\u00e9s de type principal se transforment en redoutables attaques G-Max.`;
+    return `Sous sa forme Gigamax, ${name} atteint une taille gigantesque sous l'influence de l'énergie Dynamax. Ses capacités de type principal se transforment en redoutables attaques G-Max.`;
   }
   if (name.includes("Forme d'Alola")) {
-    return `Vari\u00e9t\u00e9 de ${p.name} adapt\u00e9e \u00e0 l'archipel d'Alola. Pour survivre dans ce nouvel environnement, ce Pok\u00e9mon a \u00e9volu\u00e9 pour devenir de type ${typesStr}.`;
+    return `Variété de ${p.name} adaptée à l'archipel d'Alola. Pour survivre dans ce nouvel environnement, ce Pokémon a évolué pour devenir de type ${typesStr}.`;
   }
-  if (name.includes("Forme de Galar")) {
-    return `Vari\u00e9t\u00e9 de ${p.name} propre \u00e0 la r\u00e9gion de Galar. Son apparence et son comportement ont chang\u00e9, et son type est d\u00e9sormais ${typesStr}.`;
+  if (name.includes('Forme de Galar')) {
+    return `Variété de ${p.name} propre à la région de Galar. Son apparence et son comportement ont changé, et son type est désormais ${typesStr}.`;
   }
-  if (name.includes("Forme de Hisui")) {
-    return `Forme ancienne de ${p.name} que l'on trouvait jadis dans la r\u00e9gion de Hisui. Adapt\u00e9 aux rudes conditions de cette \u00e9poque, son type est ${typesStr}.`;
+  if (name.includes('Forme de Hisui')) {
+    return `Forme ancienne de ${p.name} que l'on trouvait jadis dans la région de Hisui. Adapté aux rudes conditions de cette époque, son type est ${typesStr}.`;
   }
-  if (name.includes("Forme de Paldea")) {
-    return `Vari\u00e9t\u00e9 de ${p.name} que l'on trouve dans la r\u00e9gion de Paldea. Son mode de vie unique dans cette r\u00e9gion lui conf\u00e8re le type ${typesStr}.`;
+  if (name.includes('Forme de Paldea')) {
+    return `Variété de ${p.name} que l'on trouve dans la région de Paldea. Son mode de vie unique dans cette région lui confère le type ${typesStr}.`;
   }
-  if (name.includes("Forme Originelle")) {
-    return `Forme originelle et v\u00e9ritable de ${p.name}, r\u00e9v\u00e9lant sa puissance divine dans sa dimension natale. Son type est ${typesStr}.`;
+  if (name.includes('Forme Originelle')) {
+    return `Forme originelle et véritable de ${p.name}, révélant sa puissance divine dans sa dimension natale. Son type est ${typesStr}.`;
   }
-  
+
   return `Forme alternative de ${p.name} de type ${typesStr}.`;
 }
 
+const STAT_LABELS = ['PV', 'Attaque', 'Défense', 'Atk. Sp.', 'Déf. Sp.', 'Vitesse'];
+
 export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigate, theme, getLoc }) {
   const [selectedForm, setSelectedForm] = useState(null);
+  const [extraData, setExtraData] = useState(heavyDataCache);
+  const backBtnRef = useRef(null);
 
   useEffect(() => {
-    setSelectedForm(null);
-  }, [p.id]);
+    let active = true;
+    if (!heavyDataCache) {
+      loadHeavyData().then(data => {
+        if (active) setExtraData(data);
+      });
+    }
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    backBtnRef.current?.focus();
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onBack();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onBack]);
 
   const loc = getLoc(p.id);
   const chain = p.evoChain || [p.id];
-  const rel = TRAINERS.filter(t => t.team.includes(p.id));
+  const rel = useMemo(() => TRAINERS.filter(t => t.team.includes(p.id)), [p.id]);
   const st = selectedForm && selectedForm.stats ? selectedForm.stats : STATS[p.id];
+  const bst = st ? st.reduce((sum, v) => sum + v, 0) : 0;
   const sc = STATUS_CONFIG[status] || STATUS_CONFIG[null];
 
   const currentName = selectedForm ? selectedForm.name : p.name;
   const currentTypes = selectedForm ? selectedForm.types : p.types;
-  
-  const eff = getTypeEffectiveness(currentTypes);
-  const currentWeak = eff.weaknesses.sort((a, b) => b.mult - a.mult);
-  const currentResist = eff.resistances.sort((a, b) => a.mult - b.mult);
 
-  const currentImage = selectedForm ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${selectedForm.poke_id}.png` : null;
+  const { currentWeak, currentResist } = useMemo(() => {
+    const eff = getTypeEffectiveness(currentTypes);
+    return {
+      currentWeak: [...eff.weaknesses].sort((a, b) => b.mult - a.mult),
+      currentResist: [...eff.resistances].sort((a, b) => a.mult - b.mult)
+    };
+  }, [currentTypes]);
+
+  const currentImage = selectedForm
+    ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${selectedForm.poke_id}.png`
+    : null;
   const currentTc = TYPE_COLORS[currentTypes[0]] || '#888888';
+  const currentTcText = TYPE_TEXT_COLORS[currentTypes[0]] || '#e2e8f0';
 
-  const currentHeight = selectedForm && selectedForm.height !== undefined ? selectedForm.height : PKM_DETAILS[p.id]?.h;
-  const currentWeight = selectedForm && selectedForm.weight !== undefined ? selectedForm.weight : PKM_DETAILS[p.id]?.w;
+  const detailsMap = extraData?.PKM_DETAILS;
+  const formsMap = extraData?.POKEMON_FORMS;
+  const pdexMap = extraData?.PDEX;
 
-  const formEntries = React.useMemo(() => {
-    const baseEntries = PDEX[p.id] || [];
+  const currentHeight = selectedForm && selectedForm.height !== undefined ? selectedForm.height : detailsMap?.[p.id]?.h;
+  const currentWeight = selectedForm && selectedForm.weight !== undefined ? selectedForm.weight : detailsMap?.[p.id]?.w;
+  const altForms = formsMap?.[p.id] || [];
+
+  const formEntries = useMemo(() => {
+    const baseEntries = pdexMap?.[p.id] || [];
     if (selectedForm) {
       const descText = getFormDescription(p, selectedForm);
       return [{ g: 'Forme', t: descText }, ...baseEntries];
     }
+    if (!pdexMap) return null;
     return baseEntries.length ? baseEntries : [{ g: 'Pokédex', t: 'Aucune donnée.' }];
-  }, [p, selectedForm]);
+  }, [p, selectedForm, pdexMap]);
 
   const cycleStatus = () => {
     const next = !status ? 'en main' : status === 'en main' ? 'rangé' : null;
@@ -92,114 +149,126 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
     }
   };
 
+  const unlockedTrainers = useMemo(
+    () => rel.filter(tr => tr.team.every(id => col[id] === 'rangé' || col[id] === 'en main')),
+    [rel, col]
+  );
+
   return (
-    <div style={{
-      position: 'absolute',
-      inset: 0,
-      overflow: 'hidden',
-      animation: 'slideIn .26s ease',
-      background: theme.bg,
-      zIndex: 10
-    }}>
-      <button
-        onClick={onBack}
-        style={{
-          position: 'absolute',
-          top: 68,
-          left: 14,
-          zIndex: 20,
-          background: 'rgba(0,0,0,.50)',
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-          border: '1px solid rgba(255,255,255,.18)',
-          color: 'rgba(255,255,255,.92)',
-          borderRadius: 20,
-          padding: '7px 13px',
-          cursor: 'pointer',
-          fontSize: 12,
-          fontFamily: 'inherit'
-        }}
-      >
-        ← Pokédex
-      </button>
-
-      <button
-        onClick={cycleStatus}
-        style={{
-          position: 'absolute',
-          top: 68,
-          right: 14,
-          zIndex: 20,
-          background: 'rgba(0,0,0,.50)',
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-          border: `1px solid ${status ? hexToRgba(sc.color, 0.4) : 'rgba(255,255,255,.18)'}`,
-          color: status ? sc.color : 'rgba(255,255,255,.92)',
-          borderRadius: 20,
-          padding: '7px 13px',
-          cursor: 'pointer',
-          fontSize: 12,
-          fontWeight: 700,
-          fontFamily: 'inherit',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 4,
-          transition: 'all 0.15s'
-        }}
-      >
-        <span>{sc.icon}</span>
-        <span>{sc.label}</span>
-      </button>
-
-      <div style={{
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Fiche de ${currentName}`}
+      style={{
         position: 'absolute',
         inset: 0,
+        overflow: 'hidden',
+        animation: 'slideIn .24s ease',
+        background: theme.bg,
+        zIndex: 20,
+        display: 'flex',
+        flexDirection: 'column'
+      }}
+    >
+      {/* Top action bar (safe-area aware, no fixed 68px offset) */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: 'max(12px, env(safe-area-inset-top)) 14px 10px',
+        background: `linear-gradient(180deg, ${hexToRgba(currentTc, 0.22)}, transparent)`,
+        flexShrink: 0,
+        zIndex: 2
+      }}>
+        <button
+          ref={backBtnRef}
+          type="button"
+          onClick={onBack}
+          style={{
+            background: 'var(--surface-2, rgba(255,255,255,.1))',
+            border: '1px solid var(--border-subtle, rgba(255,255,255,.16))',
+            color: '#fff',
+            borderRadius: 20,
+            padding: '8px 14px',
+            minHeight: 40,
+            cursor: 'pointer',
+            fontSize: 13,
+            fontWeight: 600,
+            fontFamily: 'inherit'
+          }}
+        >
+          ← Pokédex
+        </button>
+
+        <button
+          type="button"
+          onClick={cycleStatus}
+          style={{
+            background: status ? hexToRgba(sc.color, 0.16) : 'var(--surface-2, rgba(255,255,255,.1))',
+            border: `1px solid ${status ? hexToRgba(sc.color, 0.45) : 'var(--border-subtle, rgba(255,255,255,.16))'}`,
+            color: status ? sc.color : '#fff',
+            borderRadius: 20,
+            padding: '8px 14px',
+            minHeight: 40,
+            cursor: 'pointer',
+            fontSize: 13,
+            fontWeight: 700,
+            fontFamily: 'inherit',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6
+          }}
+        >
+          <span aria-hidden="true">{sc.icon}</span>
+          <span>{sc.label}</span>
+        </button>
+      </div>
+
+      {/* Scrollable Body */}
+      <div style={{
+        flex: '1 1 0%',
         overflowY: 'auto',
         overflowX: 'hidden',
-        WebkitOverflowScrolling: 'touch'
+        WebkitOverflowScrolling: 'touch',
+        paddingBottom: 'calc(24px + env(safe-area-inset-bottom))'
       }}>
         <div style={{
-          background: `linear-gradient(180deg, ${hexToRgba(currentTc, 0.28)}, transparent 60%)`,
-          paddingTop: 68
+          background: `linear-gradient(180deg, ${hexToRgba(currentTc, 0.16)}, transparent 75%)`,
+          paddingBottom: 14
         }}>
-          <div style={{ height: 46 }} />
-          <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0 4px' }}>
-            <PkImg
-              p={p}
-              sz={170}
-              imgUrl={currentImage}
-              xs={{ filter: `drop-shadow(0 14px 36px ${hexToRgba(currentTc, 0.65)})` }}
-            />
+          <div style={{ display: 'flex', justifyContent: 'center', margin: '4px 0' }}>
+            <PkImg p={p} sz={164} imgUrl={currentImage} eager />
           </div>
-          <div style={{ textAlign: 'center', paddingBottom: 14 }}>
+          <div style={{ textAlign: 'center', padding: '0 16px' }}>
             <div style={{
-              fontFamily: "'Press Start 2P', monospace",
-              fontSize: 8,
-              color: currentTc,
-              marginBottom: 6
+              fontSize: 12,
+              fontWeight: 700,
+              fontVariantNumeric: 'tabular-nums',
+              color: currentTcText,
+              marginBottom: 4
             }}>
-              No. {String(p.id).padStart(3, '0')}
+              #{String(p.id).padStart(3, '0')}
             </div>
-            <div style={{
+            <h2 style={{
               fontSize: 26,
               fontWeight: 700,
               color: '#fff',
-              letterSpacing: -.5
+              letterSpacing: -0.4
             }}>
               {currentName}
-            </div>
+            </h2>
             {currentHeight != null && (
-              <div style={{ display: 'flex', gap: 14, justifyContent: 'center', marginTop: 5 }}>
-                <span style={{ fontSize: 11, color: 'rgba(255,255,255,.42)', fontWeight: 600 }}>
+              <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 5, fontVariantNumeric: 'tabular-nums' }}>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary, rgba(255,255,255,.76))', fontWeight: 600 }}>
                   {(currentHeight / 10).toFixed(1)} m
                 </span>
-                <span style={{ fontSize: 11, color: 'rgba(255,255,255,.15)' }}>/</span>
-                <span style={{ fontSize: 11, color: 'rgba(255,255,255,.42)', fontWeight: 600 }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted, rgba(255,255,255,.45))' }}>·</span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary, rgba(255,255,255,.76))', fontWeight: 600 }}>
                   {(currentWeight / 10).toFixed(1)} kg
                 </span>
               </div>
             )}
-            <div style={{ display: 'flex', gap: 7, justifyContent: 'center', marginTop: 8 }}>
+            <div style={{ display: 'flex', gap: 7, justifyContent: 'center', marginTop: 10 }}>
               {currentTypes.map(t => (
                 <TBadge key={t} type={t} />
               ))}
@@ -208,41 +277,44 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
         </div>
 
         <div style={{
-          padding: '8px 14px 24px',
+          padding: '6px 14px 0',
           display: 'flex',
           flexDirection: 'column',
           gap: 10
         }}>
           {/* Status Selection */}
           <Card>
-            <Lbl>Statut</Lbl>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <Lbl>Statut dans la collection</Lbl>
+            <div role="group" aria-label="Choisir le statut" style={{ display: 'flex', gap: 8 }}>
               {['rangé', 'en main', null].map(s => {
                 const cfg = STATUS_CONFIG[s];
                 const on = status === s;
                 return (
                   <button
                     key={String(s)}
+                    type="button"
+                    aria-pressed={on}
                     onClick={() => onSet(s)}
                     style={{
                       flex: 1,
-                      padding: '10px 4px',
-                      borderRadius: 8,
-                      border: on ? `2px solid ${cfg.color}` : '1px solid rgba(255,255,255,.12)',
-                      background: on ? hexToRgba(cfg.color, 0.15) : 'rgba(255,255,255,.04)',
-                      color: on ? cfg.color : 'rgba(255,255,255,.38)',
+                      padding: '10px 6px',
+                      minHeight: 58,
+                      borderRadius: 10,
+                      border: on ? `2px solid ${cfg.color}` : '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                      background: on ? hexToRgba(cfg.color, 0.16) : 'rgba(255,255,255,.04)',
+                      color: on ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.72))',
                       cursor: 'pointer',
-                      fontSize: 11,
-                      fontWeight: 600,
+                      fontSize: 12,
+                      fontWeight: 700,
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: 4,
-                      fontFamily: 'inherit',
-                      transition: 'all 0.15s'
+                      fontFamily: 'inherit'
                     }}
                   >
-                    <span style={{ fontSize: 18 }}>{cfg.icon}</span>
+                    <span aria-hidden="true" style={{ fontSize: 18, color: on ? cfg.color : 'inherit' }}>{cfg.icon}</span>
                     {cfg.label}
                   </button>
                 );
@@ -254,7 +326,7 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
           {status === 'rangé' && (
             <Card>
               <Lbl>Classeur {loc.classeur} — {loc.regionName || '?'}</Lbl>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
                 {[
                   ['Page', loc.page],
                   ['Côté', loc.side],
@@ -264,26 +336,25 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
                   <div
                     key={label}
                     style={{
-                      background: 'rgba(255,255,255,.08)',
+                      background: 'var(--surface-2, rgba(255,255,255,.08))',
                       borderRadius: 8,
-                      padding: '7px 10px',
-                      textAlign: 'center',
-                      flex: '1 1 50px'
+                      padding: '8px 6px',
+                      textAlign: 'center'
                     }}
                   >
                     <div style={{
-                      fontSize: 8,
-                      color: 'rgba(255,255,255,.30)',
+                      fontSize: 10,
+                      color: 'var(--text-muted, rgba(255,255,255,.62))',
                       fontWeight: 700,
-                      letterSpacing: .5,
                       textTransform: 'uppercase',
                       marginBottom: 3
                     }}>
                       {label}
                     </div>
                     <div style={{
-                      fontFamily: "'Press Start 2P', monospace",
-                      fontSize: 11,
+                      fontSize: 14,
+                      fontWeight: 700,
+                      fontVariantNumeric: 'tabular-nums',
                       color: theme.accent
                     }}>
                       {val}
@@ -294,36 +365,28 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
             </Card>
           )}
 
-          {/* Weaknesses */}
+          {/* Weaknesses & Resistances */}
           <Card>
             <Lbl>Faiblesses</Lbl>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
               {currentWeak.length ? (
                 currentWeak.map(w => <TBadge key={w.type} type={w.type} mult={w.mult} />)
               ) : (
-                <span style={{ color: 'rgba(255,255,255,.28)', fontSize: 12 }}>
-                  Aucune
-                </span>
+                <span style={{ color: 'var(--text-muted, rgba(255,255,255,.62))', fontSize: 12 }}>Aucune</span>
               )}
             </div>
-          </Card>
-
-          {/* Resistances */}
-          <Card>
-            <Lbl>R\u00e9sistances & Immunit\u00e9s</Lbl>
+            <Lbl>Résistances &amp; Immunités</Lbl>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {currentResist.length ? (
                 currentResist.map(r => <TBadge key={r.type} type={r.type} mult={r.mult} />)
               ) : (
-                <span style={{ color: 'rgba(255,255,255,.28)', fontSize: 12 }}>
-                  Aucune
-                </span>
+                <span style={{ color: 'var(--text-muted, rgba(255,255,255,.62))', fontSize: 12 }}>Aucune</span>
               )}
             </div>
           </Card>
 
           {/* Formes Spéciales */}
-          {POKEMON_FORMS[p.id] && POKEMON_FORMS[p.id].length > 0 && (
+          {altForms.length > 0 && (
             <Card>
               <Lbl>Formes alternatives</Lbl>
               <div style={{
@@ -333,70 +396,76 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
                 paddingBottom: 4,
                 WebkitOverflowScrolling: 'touch'
               }}>
-                {/* Base Form button */}
                 <button
-                  onClick={() => { setSelectedForm(null); }}
+                  type="button"
+                  aria-pressed={selectedForm === null}
+                  onClick={() => setSelectedForm(null)}
                   style={{
                     flexShrink: 0,
-                    width: 90,
+                    width: 92,
                     padding: '8px',
-                    borderRadius: 8,
-                    border: selectedForm === null ? `2px solid ${TYPE_COLORS[p.types[0]] || '#888888'}` : '1px solid rgba(255,255,255,.12)',
-                    background: selectedForm === null ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.15)',
-                    color: selectedForm === null ? '#fff' : 'rgba(255,255,255,.50)',
+                    borderRadius: 10,
+                    border: selectedForm === null ? `2px solid ${TYPE_COLORS[p.types[0]] || '#888888'}` : '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                    background: selectedForm === null ? 'var(--surface-2, rgba(255,255,255,.09))' : 'rgba(0,0,0,.18)',
+                    color: selectedForm === null ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.72))',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     gap: 4,
-                    transition: 'all 0.15s',
                     fontFamily: 'inherit'
                   }}
                 >
                   <img
                     src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`}
                     alt="Normal"
+                    width={42}
+                    height={42}
+                    onError={(e) => { e.currentTarget.onerror = null; }}
                     style={{ width: 42, height: 42, objectFit: 'contain' }}
                   />
-                  <span style={{ fontSize: 9, fontWeight: 600, textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+                  <span style={{ fontSize: 11, fontWeight: 600, textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
                     Normal
                   </span>
                 </button>
 
-                {/* Other Forms */}
-                {POKEMON_FORMS[p.id].map(form => {
+                {altForms.map(form => {
                   const isActive = selectedForm?.poke_id === form.poke_id;
                   const formTc = TYPE_COLORS[form.types[0]] || '#888888';
                   return (
                     <button
                       key={form.poke_id}
-                      onClick={() => { setSelectedForm(form); }}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setSelectedForm(form)}
                       style={{
                         flexShrink: 0,
-                        width: 90,
+                        width: 92,
                         padding: '8px',
-                        borderRadius: 8,
-                        border: isActive ? `2px solid ${formTc}` : '1px solid rgba(255,255,255,.12)',
-                        background: isActive ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.15)',
-                        color: isActive ? '#fff' : 'rgba(255,255,255,.50)',
+                        borderRadius: 10,
+                        border: isActive ? `2px solid ${formTc}` : '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                        background: isActive ? 'var(--surface-2, rgba(255,255,255,.09))' : 'rgba(0,0,0,.18)',
+                        color: isActive ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.72))',
                         cursor: 'pointer',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
                         gap: 4,
-                        transition: 'all 0.15s',
                         fontFamily: 'inherit'
                       }}
                     >
                       <img
                         src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${form.poke_id}.png`}
                         alt={form.name}
+                        width={42}
+                        height={42}
                         style={{ width: 42, height: 42, objectFit: 'contain' }}
                         onError={(e) => {
-                          e.target.src = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`;
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`;
                         }}
                       />
-                      <span style={{ fontSize: 9, fontWeight: 600, textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+                      <span style={{ fontSize: 11, fontWeight: 600, textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
                         {form.name.replace(p.name, '').trim() || 'Alternative'}
                       </span>
                     </button>
@@ -406,21 +475,26 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
             </Card>
           )}
 
-          {/* Base Stats */}
+          {/* Base Stats with BST and cohesive color scale */}
           {st && (
             <Card>
-              <Lbl>Stats de base</Lbl>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {['PV', 'Attaque', 'Défense', 'Atk. Sp.', 'Déf. Sp.', 'Vitesse'].map((lbl, idx) => {
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
+                <Lbl style={{ marginBottom: 0 }}>Stats de base</Lbl>
+                <span style={{ fontSize: 12, fontWeight: 700, color: theme.accent, fontVariantNumeric: 'tabular-nums' }}>
+                  Total {bst}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {STAT_LABELS.map((lbl, idx) => {
                   const v = st[idx];
-                  const pct = Math.min(100, (v / 255) * 100);
-                  const barColor = ['#ff5f5f', '#ff8c42', '#f0d060', '#7b8cde', '#7dd9a3', '#80cfff'][idx];
+                  const pct = Math.min(100, (v / 200) * 100);
+                  const barColor = v >= 110 ? '#22c55e' : v >= 75 ? theme.accent : 'rgba(255,255,255,0.42)';
                   return (
-                    <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <div style={{
-                        width: 60,
-                        fontSize: 9,
-                        color: 'rgba(255,255,255,.38)',
+                        width: 58,
+                        fontSize: 11,
+                        color: 'var(--text-secondary, rgba(255,255,255,.76))',
                         fontWeight: 600,
                         textAlign: 'right',
                         flexShrink: 0
@@ -428,25 +502,25 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
                         {lbl}
                       </div>
                       <div style={{
-                        fontFamily: "'Press Start 2P', monospace",
-                        fontSize: 9,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        fontVariantNumeric: 'tabular-nums',
                         color: '#fff',
-                        width: 26,
+                        width: 30,
                         textAlign: 'right',
-                        flexShrink: 0,
-                        lineHeight: 1.6
+                        flexShrink: 0
                       }}>
                         {v}
                       </div>
                       <div style={{
                         flex: 1,
-                        height: 5,
-                        background: 'rgba(255,255,255,.08)',
+                        height: 6,
+                        background: 'rgba(255,255,255,.1)',
                         borderRadius: 3,
                         overflow: 'hidden'
                       }}>
                         <div style={{
-                          width: pct + '%',
+                          width: `${pct}%`,
                           height: '100%',
                           background: barColor,
                           borderRadius: 3
@@ -463,7 +537,7 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
           {chain.length > 1 && (
             <Card>
               <Lbl>Évolutions</Lbl>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto' }}>
                 {chain.flatMap((eid, idx) => {
                   const ep = PKM[eid];
                   if (!ep) return [];
@@ -472,44 +546,44 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
                     idx > 0 && (
                       <span
                         key={`arr${idx}`}
-                        style={{ color: 'rgba(255,255,255,.22)', fontSize: 14, flexShrink: 0 }}
+                        aria-hidden="true"
+                        style={{ color: 'var(--text-muted, rgba(255,255,255,.62))', fontSize: 14, flexShrink: 0 }}
                       >
                         →
                       </span>
                     ),
                     <button
-                       key={eid}
-                       disabled={isc}
-                       onClick={() => handleEvoClick(eid)}
-                       style={{
-                         textAlign: 'center',
-                         flexShrink: 0,
-                         background: isc ? hexToRgba(currentTc, 0.18) : 'transparent',
-                         borderRadius: 8,
-                         padding: '4px 8px',
-                         border: isc ? `1px solid ${hexToRgba(currentTc, 0.38)}` : '1px solid transparent',
-                         minWidth: 58,
-                         opacity: isc ? 1 : 0.75,
-                         cursor: isc ? 'default' : 'pointer',
-                         fontFamily: 'inherit',
-                         display: 'flex',
-                         flexDirection: 'column',
-                         alignItems: 'center',
-                         gap: 2,
-                         transition: 'all 0.15s'
-                       }}
-                     >
-                       <PkImg p={ep} sz={46} />
-                       <div style={{
-                         fontSize: 9,
-                         color: isc ? '#fff' : 'rgba(255,255,255,.45)',
-                         fontWeight: isc ? 700 : 400,
-                         marginTop: 2,
-                         lineHeight: 1.3
-                       }}>
-                         {ep.name}
-                       </div>
-                     </button>
+                      key={eid}
+                      type="button"
+                      disabled={isc}
+                      aria-current={isc ? 'step' : undefined}
+                      onClick={() => handleEvoClick(eid)}
+                      style={{
+                        textAlign: 'center',
+                        flexShrink: 0,
+                        background: isc ? hexToRgba(currentTc, 0.18) : 'rgba(255,255,255,.04)',
+                        borderRadius: 10,
+                        padding: '6px 10px',
+                        border: isc ? `1px solid ${hexToRgba(currentTc, 0.45)}` : '1px solid transparent',
+                        minWidth: 68,
+                        cursor: isc ? 'default' : 'pointer',
+                        fontFamily: 'inherit',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 3
+                      }}
+                    >
+                      <PkImg p={ep} sz={46} />
+                      <div style={{
+                        fontSize: 11,
+                        color: isc ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.76))',
+                        fontWeight: isc ? 700 : 500,
+                        lineHeight: 1.25
+                      }}>
+                        {ep.name}
+                      </div>
+                    </button>
                   ];
                 }).filter(Boolean)}
               </div>
@@ -519,113 +593,101 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
           {/* Pokédex Entries */}
           <Card>
             <Lbl>Entrées Pokédex</Lbl>
-            <div style={{
-              display: 'flex',
-              flexDirection: 'column',
-              borderRadius: 8,
-              overflow: 'hidden',
-              border: '1px solid rgba(255,255,255,.08)'
-            }}>
-              {formEntries.map((en, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'stretch',
-                    borderBottom: idx < formEntries.length - 1 ? '1px solid rgba(255,255,255,.08)' : 'none',
-                    background: idx % 2 === 0 ? 'rgba(255,255,255,.02)' : 'rgba(255,255,255,.05)'
-                  }}
-                >
-                  <div style={{
-                    width: 95,
-                    padding: '12px 10px',
-                    background: 'rgba(255,255,255,.02)',
-                    borderRight: '1px solid rgba(255,255,255,.08)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0
-                  }}>
+            {!formEntries ? (
+              <div style={{ fontSize: 13, color: 'var(--text-muted, rgba(255,255,255,.62))', padding: '8px 0' }}>
+                Chargement des entrées Pokédex...
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {formEntries.map((en, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      paddingTop: idx > 0 ? 8 : 0,
+                      borderTop: idx > 0 ? '1px solid var(--border-subtle, rgba(255,255,255,.09))' : 'none'
+                    }}
+                  >
                     <span style={{
-                      fontSize: 9,
+                      minWidth: 78,
+                      fontSize: 11,
                       fontWeight: 700,
                       color: theme.accent,
-                      textAlign: 'center',
-                      lineHeight: 1.3
+                      lineHeight: 1.45,
+                      flexShrink: 0
                     }}>
                       {en.g}
                     </span>
+                    <p style={{
+                      flex: 1,
+                      fontSize: 13,
+                      lineHeight: 1.5,
+                      color: 'var(--text-secondary, rgba(255,255,255,.82))'
+                    }}>
+                      {en.t}
+                    </p>
                   </div>
-                  <div style={{
-                    flex: 1,
-                    padding: '12px 14px',
-                    fontSize: 12.5,
-                    lineHeight: 1.5,
-                    color: 'rgba(255,255,255,.75)'
-                  }}>
-                    {en.t}
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </Card>
 
           {/* Related Trainers – only shown when fully unlocked */}
-          {rel.filter(tr => tr.team.every(id => col[id] === 'rangé' || col[id] === 'en main')).length > 0 && (
+          {unlockedTrainers.length > 0 && (
             <Card>
               <Lbl>Dresseurs associés</Lbl>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {rel
-                  .filter(tr => tr.team.every(id => col[id] === 'rangé' || col[id] === 'en main'))
-                  .map(tr => (
-                    <div
-                      key={tr.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        padding: '8px 10px',
-                        background: 'rgba(255,255,255,.05)',
-                        borderRadius: 8
-                      }}
-                    >
-                      <div style={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: '50%',
-                        background: hexToRgba(tr.bc, 0.20),
-                        border: `2px solid ${hexToRgba(tr.bc, 0.38)}`,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: 16,
-                        flexShrink: 0
-                      }}>
-                        {tr.role === 'Rival' ? '⚔' : tr.role === 'Élite 4' ? '👑' : '🏆'}
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#fff' }}>
-                          {tr.name}
-                        </div>
-                        <div style={{ fontSize: 10, color: 'rgba(255,255,255,.32)' }}>
-                          {tr.role} · {tr.city}
-                        </div>
-                      </div>
-                      {tr.badge && (
-                        <div style={{
-                          marginLeft: 'auto',
-                          fontSize: 10,
-                          color: tr.bc,
-                          fontWeight: 700,
-                          background: hexToRgba(tr.bc, 0.18),
-                          borderRadius: 6,
-                          padding: '3px 7px'
-                        }}>
-                          {tr.badge}
-                        </div>
-                      )}
+                {unlockedTrainers.map(tr => (
+                  <div
+                    key={tr.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '8px 10px',
+                      background: 'var(--surface-2, rgba(255,255,255,.07))',
+                      borderRadius: 10
+                    }}
+                  >
+                    <div style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: '50%',
+                      background: hexToRgba(tr.bc, 0.22),
+                      border: `2px solid ${hexToRgba(tr.bc, 0.45)}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 15,
+                      flexShrink: 0
+                    }}>
+                      {tr.role === 'Rival' ? '⚔️' : tr.role === 'Élite 4' ? '👑' : '🏆'}
                     </div>
-                  ))}
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>
+                        {tr.name}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))' }}>
+                        {tr.role} · {tr.city}
+                      </div>
+                    </div>
+                    {tr.badge && (
+                      <div style={{
+                        marginLeft: 'auto',
+                        fontSize: 11,
+                        color: '#fff',
+                        fontWeight: 700,
+                        background: hexToRgba(tr.bc, 0.25),
+                        borderRadius: 6,
+                        padding: '3px 8px'
+                      }}>
+                        {tr.badge}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             </Card>
           )}

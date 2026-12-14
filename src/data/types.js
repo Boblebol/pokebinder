@@ -19,6 +19,28 @@ export const TYPE_COLORS = {
   dark: '#5a3e28'
 };
 
+// Foregrounds éclaircis pour garantir WCAG AA (>= 4.5:1) sur surfaces sombres
+export const TYPE_TEXT_COLORS = {
+  normal: '#d4d4b0',
+  fire: '#ff8c61',
+  water: '#6ad5f5',
+  grass: '#6ee755',
+  electric: '#ffe047',
+  ice: '#93daf6',
+  fighting: '#ff7b73',
+  poison: '#e28be2',
+  ground: '#e2c46c',
+  flying: '#c4b3f7',
+  psychic: '#ff75b2',
+  bug: '#cad94c',
+  rock: '#d8c263',
+  ghost: '#b9a6db',
+  dragon: '#a692ff',
+  steel: '#d2d2e4',
+  fairy: '#ffa1b7',
+  dark: '#d4b499'
+};
+
 export const TYPE_LABELS = {
   normal: 'Normal',
   fire: 'Feu',
@@ -38,27 +60,6 @@ export const TYPE_LABELS = {
   steel: 'Acier',
   fairy: 'Fée',
   dark: 'Ténèbres'
-};
-
-export const TYPE_WEAKNESSES = {
-  normal: ['fighting'],
-  fire: ['water', 'ground', 'rock'],
-  water: ['electric', 'grass'],
-  grass: ['fire', 'ice', 'poison', 'flying', 'bug'],
-  electric: ['ground'],
-  ice: ['fire', 'fighting', 'rock', 'steel'],
-  fighting: ['flying', 'psychic', 'fairy'],
-  poison: ['ground', 'psychic'],
-  ground: ['water', 'grass', 'ice'],
-  flying: ['electric', 'ice', 'rock'],
-  psychic: ['bug', 'ghost', 'dark'],
-  bug: ['fire', 'flying', 'rock'],
-  rock: ['water', 'grass', 'fighting', 'ground', 'steel'],
-  ghost: ['ghost', 'dark'],
-  dragon: ['ice', 'dragon', 'fairy'],
-  dark: ['fighting', 'bug', 'fairy'],
-  steel: ['fire', 'fighting', 'ground'],
-  fairy: ['poison', 'steel']
 };
 
 export const STATUS_CONFIG = {

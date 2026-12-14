@@ -1,336 +1,384 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import TabBar from './components/TabBar.jsx';
 import PokedexScreen from './screens/PokedexScreen.jsx';
-import SuccesScreen from './screens/SuccesScreen.jsx';
-import BindersScreen from './screens/BindersScreen.jsx';
-import DashboardScreen from './screens/DashboardScreen.jsx';
-import SettingsScreen from './screens/SettingsScreen.jsx';
 import ProductTour, { TOUR_STEPS } from './components/ProductTour.jsx';
 import { INITCOL, BCFG, PLIST, BADGES, ACHIEVEMENTS } from './data/index.js';
 import { computeSnap } from './utils/binder.js';
+import { hexToRgba } from './utils/color.js';
+import { isBadgeUnlocked } from './utils/progression.js';
+import {
+  safeStorageGet,
+  safeStorageSet,
+  safeStorageRemove,
+  loadStoredCollection,
+  loadStoredBcfg
+} from './utils/storage.js';
 import { getBadgeImageUrl, getTrainerAvatarUrl, PROFESSOR_MAP, TRAINER_PLACEHOLDER } from './utils/assets.js';
+
+const SuccesScreen = lazy(() => import('./screens/SuccesScreen.jsx'));
+const BindersScreen = lazy(() => import('./screens/BindersScreen.jsx'));
+const DashboardScreen = lazy(() => import('./screens/DashboardScreen.jsx'));
+const SettingsScreen = lazy(() => import('./screens/SettingsScreen.jsx'));
 
 const THEMES = {
   shadow: {
     name: 'Shadow',
-    accent: '#ff375f',
+    accent: '#ff4d6d',
+    accentFg: '#0a0a0f',
     bg: '#0a0a0f',
-    page: 'radial-gradient(ellipse at 50% -10%, #1c1c2e, #06060c)'
+    bgElevated: '#12121a'
   },
   midnight: {
     name: 'Midnight',
     accent: '#4cc9f0',
+    accentFg: '#0a0a0f',
     bg: '#050810',
-    page: 'radial-gradient(ellipse at 50% -10%, #0a1530, #020408)'
+    bgElevated: '#0d1322'
   },
   ember: {
     name: 'Ember',
     accent: '#ff9f1c',
+    accentFg: '#0a0a0f',
     bg: '#100a08',
-    page: 'radial-gradient(ellipse at 50% -10%, #201008, #060302)'
+    bgElevated: '#1c120d'
   }
 };
 
+function ScreenFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: 'var(--text-muted, rgba(255,255,255,.62))',
+        fontSize: 13,
+        fontWeight: 600
+      }}
+    >
+      Chargement...
+    </div>
+  );
+}
+
 export default function App() {
   const [tab, setTab] = useState('pokedex');
-  const [tweaks, setTweaks] = useState(false);
   const [swReg, setSwReg] = useState(null);
   const [showUpdate, setShowUpdate] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
   const [tourStep, setTourStep] = useState(null);
+  const [resetVersion, setResetVersion] = useState(0);
 
-  // Achievement/Badge Unlock Toast States
-  const [activeToast, setActiveToast] = useState(null);
+  // Queued Achievement / Badge Unlock Toasts
+  const [toastQueue, setToastQueue] = useState([]);
   const [succesBadgeId, setSuccesBadgeId] = useState(null);
   const [succesCatFilter, setSuccesCatFilter] = useState(null);
   const [succesDexMode, setSuccesDexMode] = useState(null);
   const [succesRTab, setSuccesRTab] = useState(null);
-  const prevUnlocksRef = useRef({ badges: [], achievements: [], isInitialized: false });
+  const prevUnlocksRef = useRef({ badges: new Set(), achievements: new Set(), isInitialized: false });
 
-  // 1. Persistent Collection State
-  const [col, setCol] = useState(() => {
-    const cached = localStorage.getItem('pokeclasseur_collection');
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        const merged = {};
-        Object.keys(INITCOL).forEach((id) => {
-          merged[id] = parsed[id] !== undefined ? parsed[id] : null;
-        });
-        return merged;
-      } catch (err) {
-        console.error('Error parsing collection from localStorage', err);
-      }
-    }
-    return { ...INITCOL };
-  });
+  // 1. Persistent Collection State (validated)
+  const [col, setCol] = useState(() => loadStoredCollection());
+  const colRef = useRef(col);
 
   useEffect(() => {
-    localStorage.setItem('pokeclasseur_collection', JSON.stringify(col));
+    colRef.current = col;
+    const timer = setTimeout(() => {
+      safeStorageSet('pokeclasseur_collection', JSON.stringify(col));
+    }, 250);
+    return () => clearTimeout(timer);
   }, [col]);
 
-  // 2. Persistent Binder Layout Configuration
+  // Flush pending collection on page hide / unload so no rapid click is lost
+  useEffect(() => {
+    const flush = () => {
+      safeStorageSet('pokeclasseur_collection', JSON.stringify(colRef.current));
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, []);
+
+  // 2. Persistent Binder Layout Configuration (sanitized & merged with defaults)
   const [bcfg, setBcfg] = useState(() => {
-    const cached = localStorage.getItem('pokeclasseur_bcfg');
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        // Migration: force pagesPerBinder to at least 11 (Kanto/Unys overflow fix)
-        if ((parsed.pagesPerBinder || 0) < 11) {
-          parsed.pagesPerBinder = 11;
-        }
-        return parsed;
-      } catch (err) {
-        console.error('Error parsing config from localStorage', err);
-      }
+    const loaded = loadStoredBcfg();
+    if (loaded.pagesPerBinder < 11) {
+      return { ...loaded, pagesPerBinder: 11 };
     }
-    return { ...BCFG };
+    return loaded;
   });
 
   useEffect(() => {
-    localStorage.setItem('pokeclasseur_bcfg', JSON.stringify(bcfg));
+    safeStorageSet('pokeclasseur_bcfg', JSON.stringify(bcfg));
   }, [bcfg]);
 
   // 3. Persistent Theme Config
   const [tk, setTk] = useState(() => {
-    return localStorage.getItem('pokeclasseur_theme') || 'shadow';
+    const saved = safeStorageGet('pokeclasseur_theme', 'shadow');
+    return THEMES[saved] ? saved : 'shadow';
   });
 
   useEffect(() => {
-    localStorage.setItem('pokeclasseur_theme', tk);
+    safeStorageSet('pokeclasseur_theme', tk);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', (THEMES[tk] || THEMES.shadow).bg);
+    }
   }, [tk]);
+
+  // Capture Android / Desktop PWA install prompt
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onAppInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
 
   const theme = THEMES[tk] || THEMES.shadow;
 
   // 4. Reactive Placement Snapping calculations
-  const snap = useMemo(() => {
-    return computeSnap(PLIST, bcfg.familyRule, bcfg);
-  }, [bcfg]);
+  const snap = useMemo(() => computeSnap(PLIST, bcfg.familyRule, bcfg), [bcfg]);
 
   const getLoc = useCallback((id) => {
-    return snap[id] || { classeur: '?', page: 1, side: 'Recto', row: 1, col: 1, regionName: '?' };
+    return snap[id] || { classeur: '?', classeurIdx: 0, volume: 1, page: 1, side: 'Recto', row: 1, col: 1, regionName: '?' };
   }, [snap]);
 
   const handleReset = useCallback(() => {
-    if (window.confirm("Voulez-vous vraiment réinitialiser toute votre collection et vos paramètres ? Cette action est irréversible.")) {
-      localStorage.removeItem('pokeclasseur_collection');
-      localStorage.removeItem('pokeclasseur_bcfg');
-      localStorage.removeItem('pokeclasseur_theme');
-      localStorage.removeItem('pokeclasseur_tour_completed');
-      
-      const cleanCol = {};
-      PLIST.forEach(p => {
-        cleanCol[p.id] = null;
-      });
-      setCol(cleanCol);
-      
-      setBcfg({ ...BCFG });
-      setTk('shadow');
-      setTourStep(0);
-      alert("✓ L'application a été réinitialisée avec succès !");
-    }
+    safeStorageRemove('pokeclasseur_collection');
+    safeStorageRemove('pokeclasseur_bcfg');
+    safeStorageRemove('pokeclasseur_theme');
+    safeStorageRemove('pokeclasseur_tour_completed');
+
+    setCol({ ...INITCOL });
+    setBcfg({ ...BCFG });
+    setTk('shadow');
+    setResetVersion(v => v + 1);
+    setToastQueue([]);
+    setTab('pokedex');
+    setTourStep(0);
   }, []);
 
   // 4b. Product Tour auto-trigger for empty collections
-  const isColEmpty = useMemo(() => {
-    return Object.values(col).every(v => v === null);
-  }, [col]);
+  const isColEmpty = useMemo(() => Object.values(col).every(v => v === null), [col]);
 
   useEffect(() => {
-    const tourCompleted = localStorage.getItem('pokeclasseur_tour_completed') === 'true';
+    const tourCompleted = safeStorageGet('pokeclasseur_tour_completed') === 'true';
     if (isColEmpty && !tourCompleted && tourStep === null) {
       const timer = setTimeout(() => {
         setTourStep(0);
-      }, 1200);
+      }, 900);
       return () => clearTimeout(timer);
     }
   }, [isColEmpty, tourStep]);
 
-  // Synchronize active tab with the guided tour step
-  useEffect(() => {
-    if (tourStep !== null && TOUR_STEPS[tourStep]) {
-      setTab(TOUR_STEPS[tourStep].tab);
-    }
-  }, [tourStep]);
-
-  // PWA Service Worker Registration & Update Detection
-  useEffect(() => {
-    if ('serviceWorker' in navigator && !window.location.host.includes('localhost')) {
-      navigator.serviceWorker.register('/sw.js')
-        .then((reg) => {
-          setSwReg(reg);
-          localStorage.setItem('pokeclasseur_last_update_check', new Date().toISOString());
-
-          // Check if there is already a waiting worker
-          if (reg.waiting) {
-            setShowUpdate(true);
-          }
-
-          // Listen for future updates
-          reg.addEventListener('updatefound', () => {
-            const newWorker = reg.installing;
-            if (newWorker) {
-              newWorker.addEventListener('statechange', () => {
-                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                  setShowUpdate(true);
-                }
-              });
-            }
-          });
-        })
-        .catch((err) => console.error('PWA service worker registration failed:', err));
-
-      // Reload page when the active service worker changes (new one takes over)
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!refreshing) {
-          refreshing = true;
-          window.location.reload();
-        }
-      });
+  const handleTourStepChange = useCallback((nextStep) => {
+    setTourStep(nextStep);
+    if (nextStep !== null && TOUR_STEPS[nextStep]) {
+      setTab(TOUR_STEPS[nextStep].tab);
     }
   }, []);
 
-  // Detect badge & achievement unlocks in real-time
+  // PWA Service Worker Registration & Update Detection (with proper cleanup)
   useEffect(() => {
-    const currentBadges = BADGES.filter((b) => {
-      const enc = b.encounters[0];
-      if (!enc) return false;
-      const ids = [...new Set(enc.team.map((m) => m.id).filter(Boolean))];
-      return ids.length > 0 && ids.every((id) => col[id] === 'rangé' || col[id] === 'en main');
-    }).map((b) => b.id);
+    if (!('serviceWorker' in navigator) || window.location.host.includes('localhost')) {
+      return;
+    }
 
-    const currentAchs = ACHIEVEMENTS.filter((a) => a.check(col)).map((a) => a.id);
+    let refreshing = false;
+    const onControllerChange = () => {
+      if (!refreshing) {
+        refreshing = true;
+        window.location.reload();
+      }
+    };
 
-    if (!prevUnlocksRef.current.isInitialized) {
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+
+    navigator.serviceWorker.register('/sw.js')
+      .then((reg) => {
+        setSwReg(reg);
+        safeStorageSet('pokeclasseur_last_update_check', new Date().toISOString());
+
+        if (reg.waiting) {
+          setShowUpdate(true);
+        }
+
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (newWorker) {
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                setShowUpdate(true);
+              }
+            });
+          }
+        });
+      })
+      .catch((err) => console.error('PWA service worker registration failed:', err));
+
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+    };
+  }, []);
+
+  // Detect badge & achievement unlocks (debounced, checks all encounters, queues all simultaneous unlocks)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const currentBadges = new Set(
+        BADGES.filter((b) => isBadgeUnlocked(b, col)).map((b) => b.id)
+      );
+      const currentAchs = new Set(
+        ACHIEVEMENTS.filter((a) => a.check(col)).map((a) => a.id)
+      );
+
+      if (!prevUnlocksRef.current.isInitialized) {
+        prevUnlocksRef.current = {
+          badges: currentBadges,
+          achievements: currentAchs,
+          isInitialized: true
+        };
+        return;
+      }
+
+      const newlyUnlockedToasts = [];
+
+      for (const badgeId of currentBadges) {
+        if (!prevUnlocksRef.current.badges.has(badgeId)) {
+          const badgeObj = BADGES.find((b) => b.id === badgeId);
+          if (badgeObj) {
+            newlyUnlockedToasts.push({
+              type: 'badge',
+              id: `badge-${badgeId}`,
+              title: 'Badge Débloqué !',
+              subtitle: `${badgeObj.badgeName || 'Badge'} · ${badgeObj.name}`,
+              icon: '🏅',
+              imageUrl: getTrainerAvatarUrl(badgeObj.name, badgeObj.id),
+              badgeImageUrl: badgeObj.badgeName ? getBadgeImageUrl(badgeObj.badgeName) : null,
+              color: badgeObj.bc || theme.accent,
+              badge: badgeObj
+            });
+          }
+        }
+      }
+
+      for (const achId of currentAchs) {
+        if (!prevUnlocksRef.current.achievements.has(achId)) {
+          const achObj = ACHIEVEMENTS.find((a) => a.id === achId);
+          if (achObj) {
+            const profKey = PROFESSOR_MAP[achId];
+            newlyUnlockedToasts.push({
+              type: 'achievement',
+              id: `ach-${achId}`,
+              title: 'Succès Débloqué !',
+              subtitle: achObj.label,
+              icon: achObj.icon || '🏆',
+              imageUrl: profKey ? `https://play.pokemonshowdown.com/sprites/trainers/${profKey}.png` : null,
+              color: achObj.color || '#fbbf24',
+              achievement: achObj
+            });
+          }
+        }
+      }
+
+      if (newlyUnlockedToasts.length > 0) {
+        setToastQueue(q => [...q, ...newlyUnlockedToasts]);
+      }
+
       prevUnlocksRef.current = {
         badges: currentBadges,
         achievements: currentAchs,
         isInitialized: true
       };
-      return;
-    }
+    }, 180);
 
-    const newlyUnlockedBadges = currentBadges.filter((id) => !prevUnlocksRef.current.badges.includes(id));
-    const newlyUnlockedAchs = currentAchs.filter((id) => !prevUnlocksRef.current.achievements.includes(id));
+    return () => clearTimeout(timer);
+  }, [col, theme.accent]);
 
-    if (newlyUnlockedBadges.length > 0) {
-      const badgeId = newlyUnlockedBadges[0];
-      const badgeObj = BADGES.find((b) => b.id === badgeId);
-      if (badgeObj) {
-        const imageUrl = getTrainerAvatarUrl(badgeObj.name, badgeObj.id);
-        const badgeImageUrl = badgeObj.badgeName ? getBadgeImageUrl(badgeObj.badgeName) : null;
-        setActiveToast({
-          type: 'badge',
-          id: badgeId,
-          title: 'Badge Débloqué ! 🏅',
-          subtitle: `${badgeObj.badgeName || 'Badge'} · ${badgeObj.name}`,
-          icon: '🏅',
-          imageUrl,
-          badgeImageUrl,
-          color: badgeObj.bc || '#38bdf8',
-          badge: badgeObj
-        });
-      }
-    } else if (newlyUnlockedAchs.length > 0) {
-      const achId = newlyUnlockedAchs[0];
-      const achObj = ACHIEVEMENTS.find((a) => a.id === achId);
-      if (achObj) {
-        const profKey = PROFESSOR_MAP[achId];
-        const imageUrl = profKey ? `https://play.pokemonshowdown.com/sprites/trainers/${profKey}.png` : null;
-        setActiveToast({
-          type: 'achievement',
-          id: achId,
-          title: 'Succès Débloqué ! 🏆',
-          subtitle: achObj.label,
-          icon: achObj.icon || '🏆',
-          imageUrl,
-          color: achObj.color || '#fbbf24',
-          achievement: achObj
-        });
-      }
-    }
+  const activeToast = toastQueue[0] || null;
 
-    prevUnlocksRef.current = {
-      badges: currentBadges,
-      achievements: currentAchs,
-      isInitialized: true
-    };
-  }, [col]);
+  const dismissCurrentToast = useCallback(() => {
+    setToastQueue(q => q.slice(1));
+  }, []);
 
-  // Toast Auto-Dismiss Timer
+  // Toast Auto-Dismiss Timer (advances queue)
   useEffect(() => {
-    if (activeToast) {
-      const timer = setTimeout(() => {
-        setActiveToast(null);
-      }, 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [activeToast]);
+    if (!activeToast) return;
+    const timer = setTimeout(dismissCurrentToast, 4800);
+    return () => clearTimeout(timer);
+  }, [activeToast, dismissCurrentToast]);
 
   // Periodically check for updates if service worker is active
   useEffect(() => {
-    if (swReg) {
-      const runUpdate = () => {
-        swReg.update()
-          .then(() => {
-            localStorage.setItem('pokeclasseur_last_update_check', new Date().toISOString());
-          })
-          .catch(() => {});
-      };
-      runUpdate();
-      const interval = setInterval(runUpdate, 5 * 60 * 1000); // Check every 5 minutes
-      return () => clearInterval(interval);
-    }
+    if (!swReg) return;
+    const runUpdate = () => {
+      swReg.update()
+        .then(() => {
+          safeStorageSet('pokeclasseur_last_update_check', new Date().toISOString());
+        })
+        .catch(() => {});
+    };
+    const interval = setInterval(runUpdate, 5 * 60 * 1000);
+    return () => clearInterval(interval);
   }, [swReg]);
 
-  // 5. PostMessage event listener for external edits/integrations
-  useEffect(() => {
-    const handleMessage = (event) => {
-      const type = event?.data?.type;
-      if (type === '__activate_edit_mode') {
-        setTweaks(true);
-      } else if (type === '__deactivate_edit_mode') {
-        setTweaks(false);
-      }
-    };
-    
-    window.addEventListener('message', handleMessage);
-    if (window.parent && window.parent !== window) {
-      window.parent.postMessage({ type: '__edit_mode_available' }, '*');
-    }
-    
-    return () => window.removeEventListener('message', handleMessage);
+  const clearInitialSelectedBadge = useCallback(() => {
+    setSuccesBadgeId(null);
   }, []);
 
+  const clearInitialFilter = useCallback(() => {
+    setSuccesCatFilter(null);
+    setSuccesDexMode(null);
+    setSuccesRTab(null);
+  }, []);
+
+  const handleNavigateToSucces = useCallback(({ catFilter, dexMode, rTab }) => {
+    setSuccesCatFilter(catFilter || null);
+    setSuccesDexMode(dexMode || null);
+    setSuccesRTab(rTab || null);
+    setTab('succes');
+  }, []);
+
+  const handleReplayTour = useCallback(() => {
+    handleTourStepChange(0);
+  }, [handleTourStepChange]);
+
+  const shellVars = {
+    '--bg': theme.bg,
+    '--bg-elevated': theme.bgElevated,
+    '--accent': theme.accent,
+    '--accent-fg': theme.accentFg,
+    background: theme.bg
+  };
+
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      width: '100vw',
-      height: '100vh',
-      background: theme.page,
-      position: 'fixed',
-      inset: 0,
-      transition: 'background .5s'
-    }}>
-      <div className="dev" style={{ background: theme.bg }}>
-        <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', fontFamily: "'DM Sans', sans-serif" }}>
-          {/* Main Screens Container */}
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 82, overflow: 'hidden' }}>
-            {tab === 'pokedex' && (
-              <PokedexScreen col={col} setCol={setCol} theme={theme} getLoc={getLoc} />
-            )}
+    <div className="app-shell dev" style={shellVars}>
+      {/* Main Screens Container */}
+      <main style={{ flex: 1, position: 'relative', overflow: 'hidden', minHeight: 0 }}>
+        {tab === 'pokedex' && (
+          <PokedexScreen col={col} setCol={setCol} theme={theme} getLoc={getLoc} />
+        )}
+        {tab !== 'pokedex' && (
+          <Suspense fallback={<ScreenFallback />}>
             {tab === 'succes' && (
               <SuccesScreen
                 col={col}
                 theme={theme}
                 initialSelectedBadgeId={succesBadgeId}
-                onClearInitialSelectedBadge={() => setSuccesBadgeId(null)}
+                onClearInitialSelectedBadge={clearInitialSelectedBadge}
                 initialCatFilter={succesCatFilter}
                 initialDexMode={succesDexMode}
                 initialRTab={succesRTab}
-                onClearInitialFilter={() => { setSuccesCatFilter(null); setSuccesDexMode(null); setSuccesRTab(null); }}
+                onClearInitialFilter={clearInitialFilter}
               />
             )}
             {tab === 'binders' && (
@@ -341,16 +389,12 @@ export default function App() {
                 col={col}
                 setCol={setCol}
                 theme={theme}
-                onNavigateToSucces={({ catFilter, dexMode, rTab }) => {
-                  setSuccesCatFilter(catFilter || null);
-                  setSuccesDexMode(dexMode || null);
-                  setSuccesRTab(rTab || null);
-                  setTab('succes');
-                }}
+                onNavigateToSucces={handleNavigateToSucces}
               />
             )}
             {tab === 'settings' && (
               <SettingsScreen
+                key={resetVersion}
                 bcfg={bcfg}
                 setBcfg={setBcfg}
                 theme={theme}
@@ -360,329 +404,269 @@ export default function App() {
                 onReset={handleReset}
                 swReg={swReg}
                 showUpdate={showUpdate}
-                onReplayTour={() => {
-                  setTab('pokedex');
-                  setTourStep(0);
-                }}
+                installPrompt={installPrompt}
+                onInstallPromptClear={() => setInstallPrompt(null)}
+                onReplayTour={handleReplayTour}
               />
             )}
-          </div>
+          </Suspense>
+        )}
+      </main>
 
-          {/* Bottom Tab Navigation Bar */}
-          <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }}>
-            <TabBar tab={tab} setTab={setTab} accent={theme.accent} />
-          </div>
+      {/* Bottom Tab Navigation Bar */}
+      <TabBar tab={tab} setTab={setTab} accent={theme.accent} />
 
-          {/* PWA Update Banner */}
-          {showUpdate && (
-            <div style={{
-              position: 'absolute',
-              bottom: 96,
-              left: 16,
-              right: 16,
-              background: 'rgba(16, 16, 26, 0.95)',
-              backdropFilter: 'blur(20px)',
-              WebkitBackdropFilter: 'blur(20px)',
-              border: `1.5px solid ${theme.accent}44`,
-              borderRadius: 16,
-              padding: '12px 14px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              boxShadow: `0 8px 32px rgba(0, 0, 0, 0.5), 0 0 15px ${theme.accent}22`,
-              zIndex: 1000,
-              animation: 'updateBannerSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
-              fontFamily: "'DM Sans', sans-serif"
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 20, animation: 'bounce 2s infinite', display: 'inline-block' }}>✨</span>
-                <div>
-                  <div style={{ color: '#fff', fontSize: 13, fontWeight: 700 }}>
-                    Mise à jour disponible !
-                  </div>
-                  <div style={{ color: 'rgba(255, 255, 255, 0.6)', fontSize: 10, marginTop: 2 }}>
-                    Nouveaux Pokémon & badges prêts.
-                  </div>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button
-                  onClick={() => {
-                    if (swReg && swReg.waiting) {
-                      swReg.waiting.postMessage({ type: 'SKIP_WAITING' });
-                    } else {
-                      window.location.reload();
-                    }
-                  }}
-                  style={{
-                    background: theme.accent,
-                    border: 'none',
-                    color: '#fff',
-                    padding: '8px 14px',
-                    borderRadius: 10,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    boxShadow: `0 4px 12px ${theme.accent}30`,
-                    transition: 'transform 0.1s, opacity 0.2s',
-                    fontFamily: 'inherit'
-                  }}
-                  onPointerDown={(e) => { e.currentTarget.style.transform = 'scale(0.95)'; }}
-                  onPointerUp={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
-                >
-                  Installer
-                </button>
-                <button
-                  onClick={() => setShowUpdate(false)}
-                  style={{
-                    background: 'rgba(255,255,255,.08)',
-                    border: 'none',
-                    color: 'rgba(255,255,255,.5)',
-                    width: 28,
-                    height: 28,
-                    borderRadius: 8,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    fontSize: 12,
-                    fontFamily: 'inherit'
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Achievement / Badge Unlock Toast */}
-          {activeToast && (
-            <div style={{
-              position: 'absolute',
-              top: 76,
-              left: 16,
-              right: 16,
-              background: 'rgba(18, 18, 30, 0.95)',
-              backdropFilter: 'blur(24px)',
-              WebkitBackdropFilter: 'blur(24px)',
-              border: `1px solid ${activeToast.color}66`,
-              borderRadius: 16,
-              padding: '12px 14px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              boxShadow: `0 8px 32px rgba(0, 0, 0, 0.4), 0 0 15px ${activeToast.color}22`,
-              zIndex: 2000,
-              animation: 'toastSlideDown 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
-              fontFamily: "'DM Sans', sans-serif"
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
-                <div style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: '50%',
-                  background: `linear-gradient(135deg, ${activeToast.color}33, ${activeToast.color}11)`,
-                  border: `2px solid ${activeToast.color}66`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 22,
-                  flexShrink: 0,
-                  boxShadow: `0 0 8px ${activeToast.color}33`,
-                  animation: 'pulseGlow 2s infinite',
-                  overflow: 'hidden'
-                }}>
-                  {activeToast.imageUrl ? (
-                    <img 
-                      src={activeToast.imageUrl} 
-                      alt="" 
-                      onError={(e) => {
-                        e.target.src = TRAINER_PLACEHOLDER;
-                      }}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'contain'
-                      }} 
-                    />
-                  ) : (
-                    activeToast.icon
-                  )}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ color: activeToast.color, fontSize: 10, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase' }}>
-                    {activeToast.title}
-                  </div>
-                  <div style={{ 
-                    color: '#fff', 
-                    fontSize: 12, 
-                    fontWeight: 600, 
-                    marginTop: 2, 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    gap: 6 
-                  }}>
-                    {activeToast.badgeImageUrl && (
-                      <img 
-                        src={activeToast.badgeImageUrl} 
-                        alt="" 
-                        onError={(e) => {
-                          e.target.style.display = 'none';
-                        }}
-                        style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }} 
-                      />
-                    )}
-                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {activeToast.subtitle}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <button
-                  onClick={() => {
-                    if (activeToast.type === 'badge') {
-                      setSuccesBadgeId(activeToast.badge.id);
-                    }
-                    setTab('succes');
-                    setActiveToast(null);
-                  }}
-                  style={{
-                    background: activeToast.color,
-                    border: 'none',
-                    color: '#fff',
-                    padding: '8px 12px',
-                    borderRadius: 10,
-                    fontSize: 10,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    boxShadow: `0 4px 12px ${activeToast.color}40`,
-                    fontFamily: 'inherit',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  Voir
-                </button>
-                <button
-                  onClick={() => setActiveToast(null)}
-                  style={{
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    border: 'none',
-                    color: 'rgba(255, 255, 255, 0.4)',
-                    width: 26,
-                    height: 26,
-                    borderRadius: 8,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    fontSize: 10,
-                    fontFamily: 'inherit'
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Guided Onboarding Product Tour */}
-          {tourStep !== null && (
-            <ProductTour
-              step={tourStep}
-              onNext={() => {
-                if (tourStep < TOUR_STEPS.length - 1) {
-                  setTourStep(prev => prev + 1);
-                } else {
-                  localStorage.setItem('pokeclasseur_tour_completed', 'true');
-                  setTourStep(null);
-                }
-              }}
-              onPrev={() => {
-                if (tourStep > 0) {
-                  setTourStep(prev => prev - 1);
-                }
-              }}
-              onClose={() => {
-                localStorage.setItem('pokeclasseur_tour_completed', 'true');
-                setTourStep(null);
-              }}
-              theme={theme}
-            />
-          )}
-        </div>
-      </div>
-
-      {/* Tweaks Panel overlay (for iframe parent integrations) */}
-      {tweaks && (
-        <div style={{
-          position: 'fixed',
-          right: 16,
-          bottom: 16,
-          width: 240,
-          background: 'rgba(250, 249, 247, .9)',
-          backdropFilter: 'blur(24px)',
-          WebkitBackdropFilter: 'blur(24px)',
-          border: '.5px solid rgba(255,255,255,.6)',
-          borderRadius: 14,
-          boxShadow: '0 12px 40px rgba(0,0,0,.18)',
-          zIndex: 9999,
-          overflow: 'hidden',
-          fontFamily: 'system-ui, sans-serif'
-        }}>
-          <div style={{
+      {/* PWA Update Banner */}
+      {showUpdate && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'absolute',
+            bottom: 'calc(74px + env(safe-area-inset-bottom))',
+            left: 14,
+            right: 14,
+            background: 'var(--bg-elevated, #12121a)',
+            border: `1.5px solid ${hexToRgba(theme.accent, 0.45)}`,
+            borderRadius: 14,
+            padding: '12px 14px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '10px 12px',
-            borderBottom: '1px solid rgba(0,0,0,.06)'
-          }}>
-            <strong style={{ fontSize: 12, fontWeight: 600 }}>Tweaks</strong>
+            gap: 10,
+            boxShadow: '0 10px 32px rgba(0, 0, 0, 0.65)',
+            zIndex: 1000,
+            animation: 'updateBannerSlideUp 0.3s ease'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <span aria-hidden="true" style={{ fontSize: 18 }}>✨</span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ color: '#fff', fontSize: 13, fontWeight: 700 }}>
+                Mise à jour disponible !
+              </div>
+              <div style={{ color: 'var(--text-secondary, rgba(255, 255, 255, 0.72))', fontSize: 11, marginTop: 2 }}>
+                Nouvelle version prête à installer.
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             <button
+              type="button"
               onClick={() => {
-                setTweaks(false);
-                if (window.parent && window.parent !== window) {
-                  window.parent.postMessage({ type: '__edit_mode_dismissed' }, '*');
+                if (swReg && swReg.waiting) {
+                  swReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                } else {
+                  window.location.reload();
                 }
               }}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: 'rgba(0,0,0,.45)' }}
+              className="interactive-card"
+              style={{
+                background: theme.accent,
+                border: 'none',
+                color: theme.accentFg,
+                padding: '8px 14px',
+                minHeight: 36,
+                borderRadius: 10,
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontFamily: 'inherit'
+              }}
+            >
+              Installer
+            </button>
+            <button
+              type="button"
+              aria-label="Fermer la notification de mise à jour"
+              onClick={() => setShowUpdate(false)}
+              style={{
+                background: 'var(--surface-2, rgba(255,255,255,.09))',
+                border: 'none',
+                color: '#fff',
+                width: 34,
+                height: 34,
+                borderRadius: 8,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                fontSize: 13,
+                fontFamily: 'inherit'
+              }}
             >
               ✕
             </button>
           </div>
-          <div style={{ padding: '10px 14px 14px' }}>
-            <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: .06, textTransform: 'uppercase', color: 'rgba(0,0,0,.45)', marginBottom: 8 }}>
-              Thème
-            </div>
-            {Object.entries(THEMES).map(([k, t]) => (
-              <button
-                key={k}
-                onClick={() => setTk(k)}
-                style={{
+        </div>
+      )}
+
+      {/* Achievement / Badge Unlock Toast (Queued + aria-live) */}
+      <div aria-live="polite" aria-atomic="true">
+        {activeToast && (
+          <div
+            key={activeToast.id}
+            role="status"
+            style={{
+              position: 'absolute',
+              top: 'max(14px, env(safe-area-inset-top))',
+              left: 14,
+              right: 14,
+              background: 'var(--bg-elevated, #12121a)',
+              border: `1.5px solid ${hexToRgba(activeToast.color, 0.55)}`,
+              borderRadius: 14,
+              padding: '12px 14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              boxShadow: '0 10px 32px rgba(0, 0, 0, 0.65)',
+              zIndex: 2000,
+              animation: 'toastSlideDown 0.3s ease'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+              <div style={{
+                width: 40,
+                height: 40,
+                borderRadius: '50%',
+                background: hexToRgba(activeToast.color, 0.18),
+                border: `2px solid ${hexToRgba(activeToast.color, 0.55)}`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 20,
+                flexShrink: 0,
+                overflow: 'hidden'
+              }}>
+                {activeToast.imageUrl ? (
+                  <img
+                    src={activeToast.imageUrl}
+                    alt=""
+                    width={40}
+                    height={40}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = TRAINER_PLACEHOLDER;
+                    }}
+                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                  />
+                ) : (
+                  activeToast.icon
+                )}
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ color: '#fff', fontSize: 11, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase' }}>
+                  {activeToast.title}
+                  {toastQueue.length > 1 && (
+                    <span style={{ marginLeft: 6, color: 'var(--text-muted, rgba(255,255,255,.62))' }}>
+                      (+{toastQueue.length - 1})
+                    </span>
+                  )}
+                </div>
+                <div style={{
+                  color: 'var(--text-secondary, rgba(255,255,255,.84))',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  marginTop: 2,
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 8,
-                  marginBottom: 5,
-                  border: tk === k ? `1.5px solid ${t.accent}` : '1px solid rgba(0,0,0,.1)',
-                  background: tk === k ? `${t.accent}18` : 'transparent',
+                  gap: 6
+                }}>
+                  {activeToast.badgeImageUrl && (
+                    <img
+                      src={activeToast.badgeImageUrl}
+                      alt=""
+                      width={16}
+                      height={16}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }}
+                    />
+                  )}
+                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {activeToast.subtitle}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeToast.type === 'badge') {
+                    setSuccesBadgeId(activeToast.badge.id);
+                  }
+                  setTab('succes');
+                  dismissCurrentToast();
+                }}
+                style={{
+                  background: theme.accent,
+                  border: 'none',
+                  color: theme.accentFg,
+                  padding: '8px 12px',
+                  minHeight: 34,
+                  borderRadius: 9,
+                  fontSize: 12,
+                  fontWeight: 700,
                   cursor: 'pointer',
                   fontFamily: 'inherit',
-                  textAlign: 'left'
+                  whiteSpace: 'nowrap'
                 }}
               >
-                <div style={{ width: 14, height: 14, borderRadius: '50%', background: t.accent, flexShrink: 0 }} />
-                <span style={{ fontSize: 12, fontWeight: 600, color: tk === k ? t.accent : '#333' }}>
-                  {t.name}
-                </span>
+                Voir
               </button>
-            ))}
+              <button
+                type="button"
+                aria-label="Fermer la notification"
+                onClick={dismissCurrentToast}
+                style={{
+                  background: 'var(--surface-2, rgba(255, 255, 255, 0.09))',
+                  border: 'none',
+                  color: '#fff',
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  fontFamily: 'inherit'
+                }}
+              >
+                ✕
+              </button>
+            </div>
           </div>
-        </div>
+        )}
+      </div>
+
+      {/* Guided Onboarding Product Tour */}
+      {tourStep !== null && (
+        <ProductTour
+          step={tourStep}
+          onNext={() => {
+            if (tourStep < TOUR_STEPS.length - 1) {
+              handleTourStepChange(tourStep + 1);
+            } else {
+              safeStorageSet('pokeclasseur_tour_completed', 'true');
+              handleTourStepChange(null);
+            }
+          }}
+          onPrev={() => {
+            if (tourStep > 0) {
+              handleTourStepChange(tourStep - 1);
+            }
+          }}
+          onClose={() => {
+            safeStorageSet('pokeclasseur_tour_completed', 'true');
+            handleTourStepChange(null);
+          }}
+          theme={theme}
+        />
       )}
     </div>
   );

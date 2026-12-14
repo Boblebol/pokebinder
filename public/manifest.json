@@ -1,26 +1,33 @@
 {
+  "id": "/",
   "short_name": "PokéClasseur",
   "name": "PokéClasseur — Collection Pokémon",
+  "description": "Suivez votre collection Pokémon National Dex (1–1025), vos classeurs physiques, badges et succès hors-ligne.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0a0f",
+  "theme_color": "#0a0a0f",
   "icons": [
     {
       "src": "/icon.svg",
       "type": "image/svg+xml",
-      "sizes": "any"
+      "sizes": "any",
+      "purpose": "any"
     },
     {
       "src": "/icon-192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any maskable"
     },
     {
       "src": "/icon-512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "any maskable"
     }
-  ],
-  "start_url": "/",
-  "background_color": "#0a0a0f",
-  "theme_color": "#0a0a0f",
-  "display": "standalone",
-  "orientation": "portrait"
+  ]
 }

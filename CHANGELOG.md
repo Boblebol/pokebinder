@@ -4,6 +4,37 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [3.0.0] - 2026-12-14
+
+### Ajouté
+
+- Suite de tests automatisés native (`node:test` via `pnpm test`) couvrant le moteur de classeurs, la validation d'import/stockage, les couleurs, la progression et l'intégrité des 1 025 Pokémon, 152 badges et 76 succès, intégrée à la CI GitHub Actions.
+- Section **Crédits & À propos** dans l'écran Config avec les liens vers le portfolio, le Lab, le blog, le dépôt GitHub, LinkedIn et le contact d'Alexandre Enouf.
+- Graphique horizontal de complétion par région dans la vue « Tout » du Tableau de bord, et jauge circulaire segmentée compacte (Rangé / En main / Manquant).
+- En-têtes de sécurité HTTP dans `netlify.toml` (CSP strict, `frame-ancestors 'none'`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).
+- Injection automatique au build des chunks `dist/assets/*` dans le Service Worker (`public/sw.js`) pour un vrai fonctionnement hors-ligne.
+
+### Amélioré
+
+- **Design System & Responsive** : tokens CSS unifiés (`--*`), suppression du cadre iPhone figé `390×844` au profit d'un viewport fluide `100dvh` avec `env(safe-area-inset-*)`, suppression des halos néon excessifs.
+- **Accessibilité (WCAG AA)** : réactivation du pinch-to-zoom, contrastes AA sur les 3 thèmes (`--accent-fg`), textes secondaires et les 6 badges de types sombres, contrôles convertis en `<button>` / `role="switch"`, focus visible `:focus-visible`, `prefers-reduced-motion`, modales accessibles (Escape + focus), icônes SVG unifiées dans la barre de navigation et indicateurs compatibles daltonisme.
+- **Performance** : réduction de ~65 % du bundle JS initial (lazy-loading des écrans secondaires + chargement à la demande de `PDEX`, `POKEMON_FORMS` et `PKM_DETAILS`), `React.memo` sur `PkCard`, `useDeferredValue`, `content-visibility: auto`, skeletons d'images et persistance `localStorage` debouncée.
+- **UX & Guide d'accueil** : recherche insensible aux accents et au préfixe `#`, input recherche `16px` (anti-zoom iOS), file d'attente pour les toasts simultanés, modale de confirmation intégrée pour la réinitialisation, bandeau de modifications non enregistrées dans Config, et `ProductTour` corrigé (spotlight sans double assombrissement).
+
+### Corrigé
+
+- **Succès globaux (38/76)** : l'onglet « 🏆 Global » de l'écran Succès affiche désormais bien tous les succès globaux (`region === 'global'`), qui ne polluent plus l'onglet « Tout » régional.
+- **Catégories orphelines** : rattachement des 7 succès `'pokedex'` et des 9 badges Alola (`Kahuna` / `Capitaine`) à leurs catégories dédiées, et normalisation à la source de la région d'Albert (`johto` → `gs`).
+- **Débordement de classeurs** : ouverture d'un volume supplémentaire (`A2`, `A3`, …) sans jamais écraser la page 1 de la région suivante.
+- **Import JSON & stockage** : validation stricte (allowlist IDs/statuts, protection prototype) et `try/catch` sur `localStorage`.
+- **Couleurs & médias** : correction de `hexToRgba` sur les canaux `00`, prévention des boucles infinies `onError`, nettoyage du listener `controllerchange` SW et révocation asynchrone de `URL.createObjectURL` lors de l'export.
+- **Arrondis & KPIs** : pourcentages honnêtes (`1%–99%` entre 0 et 100 %), KPIs de l'écran Succès synchronisés avec le filtre catégorie actif, et évaluation de toutes les rencontres (`encounters`) pour les badges.
+
+### Supprimé
+
+- Code mort et assets inutilisés (`BadgesScreen.jsx`, `TrainersScreen.jsx`, `PokéClasseur Standalone.html`, `gamePokedexes.js`, `generate-badges.js`, `hero.png`, `icons.svg`, subsets cyrillique/grec).
+- Pont `postMessage('*')` et panneau caché `Tweaks`.
+
 ## [2.2.0] - 2026-07-13
 
 ### Ajouté

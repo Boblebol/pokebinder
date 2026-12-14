@@ -1,18 +1,19 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, useDeferredValue } from 'react';
 import PkCard from '../components/PkCard.jsx';
 import PkDetail from '../components/PkDetail.jsx';
 import { PLIST, REGIONS } from '../data/index.js';
 import { hexToRgba } from '../utils/color.js';
+import { normalizeSearchText } from '../utils/progression.js';
 
 export default function PokedexScreen({ col, setCol, theme, getLoc }) {
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState('tous');
   const [sel, setSel] = useState(null);
   const [dexMode, setDexMode] = useState('national');
   const [regionId, setRegionId] = useState(REGIONS[0].id);
 
   const base = useMemo(() => {
-    if (dexMode === 'national') return PLIST;
     if (dexMode === 'regional') {
       const r = REGIONS.find(x => x.id === regionId) || REGIONS[0];
       return PLIST.filter(p => p.id >= r.range[0] && p.id <= r.range[1]);
@@ -20,156 +21,214 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
     return PLIST;
   }, [dexMode, regionId]);
 
-  const filtered = useMemo(() => base.filter(p => {
-    if (search) {
-      const q = search.toLowerCase();
-      if (!p.name.toLowerCase().includes(q) && !String(p.id).includes(q)) return false;
-    }
-    const s = col[p.id];
-    if (filter === 'rangé' && s !== 'rangé') return false;
-    if (filter === 'en main' && s !== 'en main') return false;
-    if (filter === 'manquant' && s) return false;
-    return true;
-  }), [base, search, filter, col]);
+  const filtered = useMemo(() => {
+    const rawQ = normalizeSearchText(deferredSearch);
+    const numQ = rawQ.replace(/^#/, '').replace(/^0+/, '');
+    return base.filter(p => {
+      if (rawQ) {
+        const normName = normalizeSearchText(p.name);
+        const padId = String(p.id).padStart(3, '0');
+        const matchesName = normName.includes(rawQ);
+        const matchesId =
+          String(p.id).includes(numQ || rawQ) ||
+          padId.includes(rawQ.replace(/^#/, ''));
+        if (!matchesName && !matchesId) return false;
+      }
+      const s = col[p.id];
+      if (filter === 'rangé' && s !== 'rangé') return false;
+      if (filter === 'en main' && s !== 'en main') return false;
+      if (filter === 'manquant' && s) return false;
+      return true;
+    });
+  }, [base, deferredSearch, filter, col]);
 
   const cnt = useMemo(() => {
-    const v = base.map(p => col[p.id]);
-    return {
-      r: v.filter(s => s === 'rangé').length,
-      m: v.filter(s => s === 'en main').length,
-      t: base.length
-    };
+    let r = 0;
+    let m = 0;
+    for (let i = 0; i < base.length; i++) {
+      const s = col[base[i].id];
+      if (s === 'rangé') r++;
+      else if (s === 'en main') m++;
+    }
+    return { r, m, t: base.length };
   }, [base, col]);
 
+  const handleTap = useCallback((p) => {
+    setSel(p);
+  }, []);
 
+  const handleStatusCycle = useCallback((id, next) => {
+    setCol(c => ({ ...c, [id]: next }));
+  }, [setCol]);
+
+  const resetFilters = () => {
+    setSearch('');
+    setFilter('tous');
+  };
 
   const FLTS = [
     { k: 'tous', l: 'Tous', c: theme.accent },
     { k: 'rangé', l: '✓ Rangé', c: '#22c55e' },
     { k: 'en main', l: '✋ En main', c: '#f59e0b' },
-    { k: 'manquant', l: 'Manquant', c: 'rgba(255,255,255,.35)' }
+    { k: 'manquant', l: '○ Manquant', c: 'rgba(255,255,255,.65)' }
   ];
 
   return (
     <div style={{ position: 'absolute', inset: 0, height: '100%', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ height: 62, flexShrink: 0 }} />
-      
-      {/* Header */}
-      <div style={{ flexShrink: 0, padding: '2px 16px 6px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 10 }}>
-          <div>
-            <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 8, color: theme.accent, lineHeight: 1.6 }}>
-              POKÉDEX
-            </div>
-            <div style={{ fontSize: 24, fontWeight: 700, color: '#fff', letterSpacing: -.5, lineHeight: 1.1 }}>
+      {/* Header compact sans spacer 62px */}
+      <div style={{ flexShrink: 0, padding: 'max(14px, env(safe-area-inset-top)) 14px 6px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+            <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>
+              Pokédex
+            </h1>
+            <span style={{ fontSize: 15, fontWeight: 700, color: theme.accent, fontVariantNumeric: 'tabular-nums' }}>
               {cnt.r + cnt.m}
-              <span style={{ color: 'rgba(255,255,255,.28)', fontSize: 16 }}>/{cnt.t}</span>
-            </div>
+              <span style={{ color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 500, fontSize: 13 }}>/{cnt.t}</span>
+            </span>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', paddingBottom: 4 }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', fontVariantNumeric: 'tabular-nums' }}>
             {[
-              { c: '#22c55e', v: cnt.r },
-              { c: '#f59e0b', v: cnt.m },
-              { c: 'rgba(255,255,255,.2)', v: cnt.t - cnt.r - cnt.m }
-            ].map((x, i) => (
-              <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'rgba(255,255,255,.45)' }}>
-                <span style={{ width: 7, height: 7, borderRadius: '50%', background: x.c, display: 'inline-block' }} />
-                {String(x.v)}
+              { c: '#22c55e', v: cnt.r, lbl: 'Rangé' },
+              { c: '#f59e0b', v: cnt.m, lbl: 'En main' },
+              { c: 'rgba(255,255,255,.35)', v: cnt.t - cnt.r - cnt.m, lbl: 'Manquant' }
+            ].map((x) => (
+              <span
+                key={x.lbl}
+                title={`${x.lbl} : ${x.v}`}
+                style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--text-secondary, rgba(255,255,255,.76))' }}
+              >
+                <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: x.c, display: 'inline-block' }} />
+                {x.v}
               </span>
             ))}
           </div>
         </div>
 
-        {/* Pokedex Mode Selector */}
-        <div style={{ display: 'flex', background: 'rgba(255,255,255,.07)', borderRadius: 10, padding: 3, marginBottom: 8 }}>
+        {/* Mode Selector */}
+        <div
+          role="group"
+          aria-label="Mode du Pokédex"
+          style={{ display: 'flex', background: 'var(--surface-2, rgba(255,255,255,.08))', borderRadius: 10, padding: 3, marginBottom: 8 }}
+        >
           {[
             { id: 'national', l: 'National' },
             { id: 'regional', l: 'Régional' }
-          ].map(m => (
-            <button
-              key={m.id}
-              onClick={() => setDexMode(m.id)}
-              style={{
-                flex: 1,
-                padding: '7px 0',
-                borderRadius: 7,
-                border: 'none',
-                background: dexMode === m.id ? theme.accent : 'transparent',
-                color: dexMode === m.id ? '#fff' : 'rgba(255,255,255,.38)',
-                cursor: 'pointer',
-                fontSize: 12,
-                fontWeight: 600,
-                fontFamily: 'inherit',
-                transition: 'all 0.2s'
-              }}
-            >
-              {m.l}
-            </button>
-          ))}
+          ].map(m => {
+            const active = dexMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setDexMode(m.id)}
+                style={{
+                  flex: 1,
+                  padding: '7px 0',
+                  minHeight: 34,
+                  borderRadius: 7,
+                  border: 'none',
+                  background: active ? theme.accent : 'transparent',
+                  color: active ? (theme.accentFg || '#0a0a0f') : 'var(--text-secondary, rgba(255,255,255,.76))',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  transition: 'background 0.15s, color 0.15s'
+                }}
+              >
+                {m.l}
+              </button>
+            );
+          })}
         </div>
 
         {/* Region tabs (visible in regional mode only) */}
         {dexMode === 'regional' && (
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 4 }}>
-            {REGIONS.map(r => (
-              <button
-                key={r.id}
-                onClick={() => setRegionId(r.id)}
-                style={{
-                  padding: '5px 14px',
-                  borderRadius: 20,
-                  flexShrink: 0,
-                  border: regionId === r.id ? `1px solid ${theme.accent}` : '1px solid rgba(255,255,255,.12)',
-                  background: regionId === r.id ? hexToRgba(theme.accent, 0.14) : 'transparent',
-                  color: regionId === r.id ? theme.accent : 'rgba(255,255,255,.42)',
-                  cursor: 'pointer',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  transition: 'all 0.15s'
-                }}
-              >
-                {r.name}
-              </button>
-            ))}
+            {REGIONS.map(r => {
+              const active = regionId === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setRegionId(r.id)}
+                  style={{
+                    padding: '6px 14px',
+                    minHeight: 34,
+                    borderRadius: 20,
+                    flexShrink: 0,
+                    border: active ? `1px solid ${theme.accent}` : '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                    background: active ? hexToRgba(theme.accent, 0.16) : 'transparent',
+                    color: active ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.76))',
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    fontFamily: 'inherit'
+                  }}
+                >
+                  {r.name}
+                </button>
+              );
+            })}
           </div>
         )}
 
-
+        {/* Search input (16px to prevent iOS Safari auto-zoom) */}
         <div style={{
-          background: 'rgba(255,255,255,.08)',
+          background: 'var(--surface-2, rgba(255,255,255,.08))',
           borderRadius: 10,
-          padding: '9px 12px',
+          padding: '4px 10px',
+          minHeight: 42,
           display: 'flex',
           alignItems: 'center',
           gap: 8,
           marginBottom: 8,
-          border: '1px solid rgba(255,255,255,.1)'
+          border: '1px solid var(--border-subtle, rgba(255,255,255,.12))'
         }}>
-          <span style={{ color: 'rgba(255,255,255,.28)', fontSize: 13 }}>🔍</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted, rgba(255,255,255,.62))" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <label htmlFor="pokedex-search" className="sr-only">Rechercher un Pokémon par nom ou numéro</label>
           <input
+            id="pokedex-search"
+            type="search"
             value={search}
             onChange={ev => setSearch(ev.target.value)}
-            placeholder="Nom ou numéro..."
+            placeholder="Nom ou #numéro (ex: Évoli, #025)..."
+            autoComplete="off"
+            spellCheck={false}
             style={{
               background: 'transparent',
               border: 'none',
               color: '#fff',
-              fontSize: 13,
+              fontSize: 16,
               flex: 1,
-              fontFamily: 'inherit'
+              minWidth: 0,
+              fontFamily: 'inherit',
+              padding: '4px 0'
             }}
           />
           {search && (
             <button
+              type="button"
+              aria-label="Effacer la recherche"
               onClick={() => setSearch('')}
               style={{
-                background: 'none',
+                background: 'rgba(255,255,255,.1)',
                 border: 'none',
-                color: 'rgba(255,255,255,.35)',
+                borderRadius: '50%',
+                color: '#fff',
                 cursor: 'pointer',
-                fontSize: 14,
-                padding: 0
+                width: 28,
+                height: 28,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 13,
+                flexShrink: 0
               }}
             >
               ✕
@@ -177,32 +236,39 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
           )}
         </div>
 
-        {/* Filters */}
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
-          {FLTS.map(f => (
-            <button
-              key={f.k}
-              onClick={() => setFilter(f.k)}
-              style={{
-                padding: '5px 12px',
-                borderRadius: 20,
-                flexShrink: 0,
-                border: filter === f.k ? `1px solid ${f.c}` : '1px solid rgba(255,255,255,.12)',
-                background: filter === f.k ? hexToRgba(f.c.startsWith('#') ? f.c : '#888888', 0.14) : 'transparent',
-                color: filter === f.k ? f.c : 'rgba(255,255,255,.42)',
-                cursor: 'pointer',
-                fontSize: 11,
-                fontWeight: 600,
-                fontFamily: 'inherit'
-              }}
-            >
-              {f.l}
-            </button>
-          ))}
-        </div>
-
-        <div style={{ fontSize: 10, color: 'rgba(255,255,255,.22)', marginTop: 5 }}>
-          {filtered.length} Pokémon
+        {/* Status filters + count */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+            {FLTS.map(f => {
+              const active = filter === f.k;
+              return (
+                <button
+                  key={f.k}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setFilter(f.k)}
+                  style={{
+                    padding: '6px 12px',
+                    minHeight: 34,
+                    borderRadius: 20,
+                    flexShrink: 0,
+                    border: active ? `1px solid ${f.c}` : '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                    background: active ? hexToRgba(f.c.startsWith('#') ? f.c : '#888888', 0.16) : 'transparent',
+                    color: active ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.76))',
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    fontFamily: 'inherit'
+                  }}
+                >
+                  {f.l}
+                </button>
+              );
+            })}
+          </div>
+          <span style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+            {filtered.length}
+          </span>
         </div>
       </div>
 
@@ -211,36 +277,57 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
         flex: '1 1 0%',
         overflowY: 'auto',
         WebkitOverflowScrolling: 'touch',
-        padding: '4px 14px 14px'
+        padding: '6px 14px 16px'
       }}>
-        {/* Grid Child */}
-        <div data-tour="pokedex-grid" style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
-          gap: 8,
-          alignContent: 'start'
-        }}>
+        <div
+          data-tour="pokedex-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))',
+            gap: 8,
+            alignContent: 'start'
+          }}
+        >
           {filtered.map((p, idx) => (
             <PkCard
               key={p.id}
               p={p}
               status={col[p.id]}
-              onTap={setSel}
-              onStatusCycle={(next) => setCol(c => ({ ...c, [p.id]: next }))}
+              onTap={handleTap}
+              onStatusCycle={handleStatusCycle}
               isFirst={idx === 0}
+              eager={idx < 9}
             />
           ))}
         </div>
+
         {filtered.length === 0 && (
           <div style={{
             textAlign: 'center',
-            color: 'rgba(255,255,255,.22)',
-            padding: '40px 0',
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: 9,
-            lineHeight: 2.5
+            color: 'var(--text-muted, rgba(255,255,255,.62))',
+            padding: '44px 16px',
+            fontSize: 14
           }}>
-            Aucun résultat
+            <div style={{ marginBottom: 12 }}>Aucun Pokémon ne correspond à ces filtres.</div>
+            {(search || filter !== 'tous') && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                style={{
+                  padding: '9px 18px',
+                  borderRadius: 10,
+                  border: `1px solid ${theme.accent}`,
+                  background: hexToRgba(theme.accent, 0.16),
+                  color: '#fff',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit'
+                }}
+              >
+                Effacer les filtres
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -248,6 +335,7 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
       {/* Detail Overlay */}
       {sel && (
         <PkDetail
+          key={sel.id}
           p={sel}
           status={col[sel.id]}
           col={col}
@@ -257,7 +345,7 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
             setTimeout(() => {
               const el = document.getElementById(`pk-card-${lastId}`);
               if (el) {
-                el.scrollIntoView({ block: 'start', behavior: 'auto' });
+                el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
               }
             }, 0);
           }}

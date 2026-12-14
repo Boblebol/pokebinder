@@ -7,6 +7,8 @@ PokéClasseur est une PWA mobile-first pour suivre une collection de cartes Pok�
 
 La version actuelle couvre le Pokédex national de `#001` à `#1025` : Kanto, Johto, Hoenn, Sinnoh, Unys, Kalos, Alola, Meltan / Melmetal, Galar, Hisui et Paldea.
 
+> **Périmètre des classeurs** : le placement physique suit le Pokédex National (`#001` à `#1025`). Les formes alternatives (Méga, Gigamax, régionales) sont consultables dans la fiche détaillée d'un Pokémon et n'occupent pas de cases séparées dans les classeurs par design.
+
 ## Fonctionnalités
 
 ### Pokédex
@@ -65,7 +67,8 @@ Commandes utiles :
 
 ```bash
 pnpm build      # compile l'application dans dist/
-pnpm check      # lance lint puis build
+pnpm test       # exécute la suite de tests native (node:test)
+pnpm check      # lance lint, tests puis build
 pnpm preview    # sert le build de production localement
 pnpm lint       # lance ESLint
 ```

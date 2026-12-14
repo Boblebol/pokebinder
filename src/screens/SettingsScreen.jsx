@@ -1,22 +1,43 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { hexToRgba } from '../utils/color.js';
+import { safeStorageGet, safeStorageSet } from '../utils/storage.js';
 import { CHANGELOG } from '../data/changelog.js';
 
-export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThemeKey, themes, onReset, swReg, showUpdate, onReplayTour }) {
+function detectIOS() {
+  if (typeof navigator === 'undefined') return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+}
+
+function detectStandalone() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)').matches);
+}
+
+export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThemeKey, themes, onReset, swReg, showUpdate, installPrompt, onInstallPromptClear, onReplayTour }) {
   const [localCfg, setLocalCfg] = useState(() => ({ ...bcfg }));
   const [okk, setOkk] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
-  const [lastCheck, setLastCheck] = useState(() => localStorage.getItem('pokeclasseur_last_update_check'));
-  const [isIOS, setIsIOS] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState(null);
+  const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
+  const [lastCheck, setLastCheck] = useState(() => safeStorageGet('pokeclasseur_last_update_check'));
   const [showChangelog, setShowChangelog] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  const isIOS = detectIOS();
+  const isStandalone = detectStandalone();
+  const timersRef = useRef([]);
+
+  const schedule = (fn, ms) => {
+    const id = setTimeout(fn, ms);
+    timersRef.current.push(id);
+    return id;
+  };
 
   useEffect(() => {
-    const checkIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-    const checkStandalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
-    setIsIOS(checkIOS);
-    setIsStandalone(!!checkStandalone);
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach(clearTimeout);
+    };
   }, []);
 
   useEffect(() => {
@@ -30,51 +51,63 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
     };
   }, []);
 
+  useEffect(() => {
+    if (!confirmResetOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setConfirmResetOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmResetOpen]);
+
+  const hasUnsavedChanges =
+    localCfg.gridRows !== bcfg.gridRows ||
+    localCfg.gridCols !== bcfg.gridCols ||
+    localCfg.familyRule !== bcfg.familyRule;
+
   const formatLastCheck = (isoString) => {
     if (!isoString) return 'Jamais';
     try {
       const d = new Date(isoString);
-      if (isNaN(d.getTime())) return 'Jamais';
+      if (Number.isNaN(d.getTime())) return 'Jamais';
       const day = String(d.getDate()).padStart(2, '0');
       const month = String(d.getMonth() + 1).padStart(2, '0');
       const year = d.getFullYear();
       const hours = String(d.getHours()).padStart(2, '0');
       const minutes = String(d.getMinutes()).padStart(2, '0');
       return `${day}/${month}/${year} à ${hours}:${minutes}`;
-    } catch (_e) {
+    } catch {
       return 'Jamais';
     }
   };
 
-  const handleCheckUpdate = () => {
+  const handleCheckUpdate = async () => {
+    setUpdateMsg(null);
     if (!swReg) {
-      setChecking(true);
-      setTimeout(() => {
-        setChecking(false);
-        alert("La détection de mise à jour n'est pas active dans cet environnement (ex: développement local).");
-      }, 800);
+      setUpdateMsg({
+        kind: 'info',
+        text: "La détection de mise à jour n'est pas active dans cet environnement (ex: développement local)."
+      });
       return;
     }
+
     setChecking(true);
-    swReg.update()
-      .then((registration) => {
-        setTimeout(() => {
-          setChecking(false);
-          const nowStr = new Date().toISOString();
-          localStorage.setItem('pokeclasseur_last_update_check', nowStr);
-          setLastCheck(nowStr);
-          if (registration.waiting) {
-            alert("Une mise à jour est disponible et prête à être installée !");
-          } else {
-            alert("Votre application est déjà à jour !");
-          }
-        }, 1200);
-      })
-      .catch((err) => {
-        setChecking(false);
-        console.error(err);
-        alert("Impossible de vérifier les mises à jour. Vérifiez votre connexion internet.");
-      });
+    try {
+      const registration = await swReg.update();
+      const nowStr = new Date().toISOString();
+      safeStorageSet('pokeclasseur_last_update_check', nowStr);
+      setLastCheck(nowStr);
+
+      if (registration?.waiting || registration?.installing) {
+        setUpdateMsg({ kind: 'success', text: 'Une mise à jour est disponible et prête à être installée !' });
+      } else {
+        setUpdateMsg({ kind: 'info', text: 'Votre application est déjà à jour.' });
+      }
+    } catch {
+      setUpdateMsg({ kind: 'error', text: 'Impossible de vérifier les mises à jour. Vérifiez votre connexion.' });
+    } finally {
+      setChecking(false);
+    }
   };
 
   const handleInstallUpdate = () => {
@@ -94,210 +127,266 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
   const handleApply = () => {
     setBcfg({ ...localCfg });
     setOkk(true);
-    setTimeout(() => setOkk(false), 2000);
+    schedule(() => setOkk(false), 2000);
+  };
+
+  const handleConfirmReset = () => {
+    setConfirmResetOpen(false);
+    onReset();
   };
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ height: 62, flexShrink: 0 }} />
-      <div style={{ flex: 1, overflow: 'auto', padding: '2px 16px 24px' }}>
-        
+      <div style={{ flex: 1, overflow: 'auto', padding: 'max(14px, env(safe-area-inset-top)) 16px 32px' }}>
         {/* Title */}
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 8, color: theme.accent, lineHeight: 1.6 }}>
-            CONFIG
+        <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15, marginBottom: 14 }}>
+          Configuration
+        </h1>
+
+        {/* Unsaved changes banner */}
+        {hasUnsavedChanges && (
+          <div
+            role="status"
+            style={{
+              marginBottom: 12,
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: hexToRgba(theme.accent, 0.14),
+              border: `1px solid ${hexToRgba(theme.accent, 0.45)}`,
+              color: '#fff',
+              fontSize: 12,
+              fontWeight: 600,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10
+            }}
+          >
+            <span>Modifications de classeur non appliquées</span>
+            <button
+              type="button"
+              onClick={handleApply}
+              style={{
+                background: theme.accent,
+                color: theme.accentFg || '#0a0a0f',
+                border: 'none',
+                borderRadius: 8,
+                padding: '6px 12px',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+                flexShrink: 0
+              }}
+            >
+              Appliquer
+            </button>
           </div>
-          <div style={{ fontSize: 24, fontWeight: 700, color: '#fff', letterSpacing: -.5, lineHeight: 1.1 }}>
-            Classeurs
-          </div>
-        </div>
+        )}
 
         {/* Grid dimensions */}
-        <div style={{
-          background: 'rgba(255,255,255,.05)',
+        <section style={{
+          background: 'var(--surface-1, rgba(255,255,255,.05))',
           borderRadius: 12,
-          border: '1px solid rgba(255,255,255,.07)',
+          border: '1px solid var(--border-subtle, rgba(255,255,255,.11))',
           marginBottom: 12,
-          padding: '12px 14px 14px'
+          padding: '14px'
         }}>
-          <div style={{ fontSize: 10, color: 'rgba(255,255,255,.3)', fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 10 }}>
+          <h2 style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 }}>
             Format de page
-          </div>
-          <div data-tour="page-format" style={{ display: 'flex', gap: 8 }}>
+          </h2>
+          <div data-tour="page-format" role="group" aria-label="Format de grille des pages" style={{ display: 'flex', gap: 8 }}>
             {[[3, 3], [3, 4], [4, 4]].map(([r, c]) => {
               const on = localCfg.gridRows === r && localCfg.gridCols === c;
               return (
                 <button
                   key={`${r}x${c}`}
+                  type="button"
+                  aria-pressed={on}
                   onClick={() => {
                     upd('gridRows', r);
                     upd('gridCols', c);
                   }}
                   style={{
                     flex: 1,
-                    padding: '12px 4px',
+                    padding: '12px 6px',
+                    minHeight: 58,
                     borderRadius: 10,
-                    border: on ? `2px solid ${theme.accent}` : '1px solid rgba(255,255,255,.12)',
-                    background: on ? hexToRgba(theme.accent, 0.18) : 'rgba(255,255,255,.04)',
-                    color: on ? theme.accent : 'rgba(255,255,255,.4)',
+                    border: on ? `2px solid ${theme.accent}` : '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                    background: on ? hexToRgba(theme.accent, 0.16) : 'rgba(255,255,255,.04)',
+                    color: on ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.76))',
                     cursor: 'pointer',
-                    fontFamily: 'inherit',
-                    transition: 'all 0.15s'
+                    fontFamily: 'inherit'
                   }}
                 >
-                  <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 12, marginBottom: 4 }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 2, fontVariantNumeric: 'tabular-nums' }}>
                     {r}×{c}
                   </div>
-                  <div style={{ fontSize: 10, color: on ? hexToRgba(theme.accent, 0.8) : 'rgba(255,255,255,.25)' }}>
+                  <div style={{ fontSize: 11, color: on ? theme.accent : 'var(--text-muted, rgba(255,255,255,.62))' }}>
                     {r * c} cartes
                   </div>
                 </button>
               );
             })}
           </div>
-        </div>
+        </section>
 
         {/* Family wrapping rule */}
-        <div style={{
-          background: 'rgba(255,255,255,.05)',
+        <section style={{
+          background: 'var(--surface-1, rgba(255,255,255,.05))',
           borderRadius: 12,
-          border: '1px solid rgba(255,255,255,.07)',
+          border: '1px solid var(--border-subtle, rgba(255,255,255,.11))',
           marginBottom: 12,
-          padding: '12px 14px 14px'
+          padding: '14px'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifySelf: 'stretch', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,.75)', marginBottom: 3 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#fff', marginBottom: 3 }}>
                 Règle famille
               </div>
-              <div style={{ fontSize: 11, color: 'rgba(255,255,255,.3)', lineHeight: 1.5 }}>
-                Ne pas couper une famille sur une ligne.
+              <div style={{ fontSize: 12, color: 'var(--text-muted, rgba(255,255,255,.62))', lineHeight: 1.45 }}>
+                Ne pas couper une famille d&apos;évolution sur une ligne.
               </div>
             </div>
-            <div
+            <button
+              type="button"
+              role="switch"
+              aria-checked={localCfg.familyRule}
+              aria-label="Activer la règle famille"
               onClick={() => upd('familyRule', !localCfg.familyRule)}
               style={{
-                width: 48,
-                height: 28,
-                borderRadius: 14,
-                background: localCfg.familyRule ? '#22c55e' : 'rgba(255,255,255,.12)',
+                width: 50,
+                height: 30,
+                borderRadius: 15,
+                border: 'none',
+                background: localCfg.familyRule ? '#22c55e' : 'rgba(255,255,255,.18)',
                 cursor: 'pointer',
                 position: 'relative',
                 transition: 'background 0.2s',
-                flexShrink: 0
+                flexShrink: 0,
+                padding: 0
               }}
             >
-              <div style={{
-                position: 'absolute',
-                top: 3,
-                left: localCfg.familyRule ? 23 : 3,
-                width: 22,
-                height: 22,
-                borderRadius: '50%',
-                background: '#fff',
-                boxShadow: '0 1px 4px rgba(0,0,0,.35)',
-                transition: 'left 0.2s'
-              }} />
-            </div>
+              <span
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  top: 3,
+                  left: localCfg.familyRule ? 23 : 3,
+                  width: 24,
+                  height: 24,
+                  borderRadius: '50%',
+                  background: '#fff',
+                  boxShadow: '0 1px 4px rgba(0,0,0,.35)',
+                  transition: 'left 0.2s'
+                }}
+              />
+            </button>
           </div>
           {localCfg.familyRule && (
             <div style={{
               marginTop: 10,
               padding: '8px 10px',
               borderRadius: 8,
-              background: 'rgba(251, 191, 36, 0.08)',
-              border: '1px solid rgba(251, 191, 36, 0.25)',
-              fontSize: 10,
-              color: 'rgba(251, 191, 36, 0.85)',
+              background: 'rgba(251, 191, 36, 0.10)',
+              border: '1px solid rgba(251, 191, 36, 0.30)',
+              fontSize: 11,
+              color: '#fde68a',
               lineHeight: 1.5
             }}>
               ⚠️ Avec la règle famille, <strong>Kanto</strong> et <strong>Unys</strong> nécessitent <strong>11 pages</strong> de classeur (au lieu de 10) pour loger tous leurs Pokémon sans les couper.
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Theme select (added for in-app configuration) */}
-        <div style={{
-          background: 'rgba(255,255,255,.05)',
+        {/* Theme select */}
+        <section style={{
+          background: 'var(--surface-1, rgba(255,255,255,.05))',
           borderRadius: 12,
-          border: '1px solid rgba(255,255,255,.07)',
-          marginBottom: 16,
-          padding: '12px 14px 14px'
+          border: '1px solid var(--border-subtle, rgba(255,255,255,.11))',
+          marginBottom: 14,
+          padding: '14px'
         }}>
-          <div style={{ fontSize: 10, color: 'rgba(255,255,255,.3)', fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 10 }}>
+          <h2 style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 }}>
             Thème Visuel
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          </h2>
+          <div role="group" aria-label="Sélection du thème" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {Object.entries(themes).map(([k, t]) => {
               const on = themeKey === k;
               return (
                 <button
                   key={k}
+                  type="button"
+                  aria-pressed={on}
                   onClick={() => setThemeKey(k)}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
                     width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 8,
-                    border: on ? `1.5px solid ${t.accent}` : '1px solid rgba(255,255,255,.12)',
-                    background: on ? hexToRgba(t.accent, 0.15) : 'rgba(255,255,255,.04)',
+                    padding: '11px 12px',
+                    minHeight: 44,
+                    borderRadius: 9,
+                    border: on ? `1.5px solid ${t.accent}` : '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                    background: on ? hexToRgba(t.accent, 0.16) : 'rgba(255,255,255,.04)',
                     cursor: 'pointer',
                     fontFamily: 'inherit',
-                    textAlign: 'left',
-                    transition: 'all 0.15s'
+                    textAlign: 'left'
                   }}
                 >
-                  <div style={{
-                    width: 14,
-                    height: 14,
-                    borderRadius: '50%',
-                    background: t.accent,
-                    flexShrink: 0
-                  }} />
-                  <span style={{ fontSize: 12, fontWeight: 600, color: on ? t.accent : 'rgba(255,255,255,.7)' }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 14,
+                      height: 14,
+                      borderRadius: '50%',
+                      background: t.accent,
+                      flexShrink: 0
+                    }}
+                  />
+                  <span style={{ fontSize: 13, fontWeight: 600, color: on ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.76))' }}>
                     {t.name}
                   </span>
+                  {on && <span style={{ marginLeft: 'auto', fontSize: 12, color: t.accent, fontWeight: 700 }}>✓</span>}
                 </button>
               );
             })}
           </div>
-        </div>
+        </section>
 
         {/* PWA Updates Panel */}
-        <div style={{
-          background: 'rgba(255,255,255,.05)',
+        <section style={{
+          background: 'var(--surface-1, rgba(255,255,255,.05))',
           borderRadius: 12,
-          border: '1px solid rgba(255,255,255,.07)',
-          marginBottom: 16,
-          padding: '12px 14px 14px'
+          border: '1px solid var(--border-subtle, rgba(255,255,255,.11))',
+          marginBottom: 14,
+          padding: '14px'
         }}>
-          <div style={{ fontSize: 10, color: 'rgba(255,255,255,.3)', fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 10 }}>
+          <h2 style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 }}>
             Mise à jour (PWA)
-          </div>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 12 }}>
+          </h2>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: 'rgba(255,255,255,.45)' }}>Version installée</span>
-              <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', fontFamily: "'Press Start 2P', monospace" }}>
-                v{CHANGELOG[0]?.version || '2.0.5'}
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.76))' }}>Version installée</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>
+                v{CHANGELOG[0]?.version || '3.0.0'}
               </span>
             </div>
-            
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: 'rgba(255,255,255,.45)' }}>État</span>
-              <span style={{ 
-                fontSize: 12, 
-                fontWeight: 700, 
-                color: isOffline ? '#ef4444' : (hasUpdate ? theme.accent : '#22c55e'),
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.76))' }}>État</span>
+              <span style={{
+                fontSize: 13,
+                fontWeight: 700,
+                color: isOffline ? '#f87171' : (hasUpdate ? theme.accent : '#4ade80'),
                 display: 'flex',
                 alignItems: 'center',
-                gap: 5
+                gap: 6
               }}>
-                <span style={{
-                  width: 6,
-                  height: 6,
+                <span aria-hidden="true" style={{
+                  width: 7,
+                  height: 7,
                   borderRadius: '50%',
                   background: isOffline ? '#ef4444' : (hasUpdate ? theme.accent : '#22c55e'),
                   display: 'inline-block'
@@ -306,56 +395,75 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
               </span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,.3)' }}>
-                Dernière vérification : {formatLastCheck(lastCheck)}
-              </span>
+            <div style={{ fontSize: 12, color: 'var(--text-muted, rgba(255,255,255,.62))' }}>
+              Dernière vérification : {formatLastCheck(lastCheck)}
             </div>
           </div>
 
+          {updateMsg && (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                marginBottom: 10,
+                padding: '9px 12px',
+                borderRadius: 8,
+                fontSize: 12,
+                fontWeight: 600,
+                background: updateMsg.kind === 'error' ? 'var(--danger-bg, rgba(239,68,68,.14))' : 'var(--surface-2, rgba(255,255,255,.09))',
+                border: `1px solid ${updateMsg.kind === 'error' ? 'var(--danger-border, rgba(239,68,68,.42))' : 'var(--border-subtle, rgba(255,255,255,.14))'}`,
+                color: '#fff'
+              }}
+            >
+              {updateMsg.text}
+            </div>
+          )}
+
           {hasUpdate ? (
             <button
+              type="button"
               onClick={handleInstallUpdate}
               style={{
                 width: '100%',
-                padding: '10px 12px',
-                borderRadius: 8,
+                padding: '11px 12px',
+                minHeight: 44,
+                borderRadius: 10,
                 border: 'none',
                 background: theme.accent,
-                color: '#fff',
+                color: theme.accentFg || '#0a0a0f',
                 cursor: 'pointer',
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: 700,
                 fontFamily: 'inherit',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6,
-                boxShadow: `0 4px 12px ${theme.accent}30`
+                gap: 6
               }}
             >
               ✨ Installer la mise à jour
             </button>
           ) : (
             <button
+              type="button"
               onClick={handleCheckUpdate}
               disabled={checking || isOffline}
               style={{
                 width: '100%',
-                padding: '10px 12px',
-                borderRadius: 8,
-                border: '1px solid rgba(255,255,255,.12)',
-                background: 'rgba(255,255,255,.04)',
-                color: (checking || isOffline) ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.7)',
-                cursor: (checking || isOffline) ? 'default' : 'pointer',
-                fontSize: 12,
+                padding: '11px 12px',
+                minHeight: 44,
+                borderRadius: 10,
+                border: '1px solid var(--border-subtle, rgba(255,255,255,.14))',
+                background: 'rgba(255,255,255,.05)',
+                color: (checking || isOffline) ? 'var(--text-muted, rgba(255,255,255,.45))' : '#fff',
+                cursor: (checking || isOffline) ? 'not-allowed' : 'pointer',
+                fontSize: 13,
                 fontWeight: 600,
                 fontFamily: 'inherit',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6,
-                transition: 'all 0.2s'
+                gap: 6
               }}
             >
               {checking ? '🔄 Vérification...' : '🔍 Rechercher une mise à jour'}
@@ -365,6 +473,8 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
           {/* Changelog collapsible */}
           <div style={{ marginTop: 10 }}>
             <button
+              type="button"
+              aria-expanded={showChangelog}
               onClick={() => setShowChangelog(v => !v)}
               style={{
                 width: '100%',
@@ -374,45 +484,59 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
                 background: 'none',
                 border: 'none',
                 cursor: 'pointer',
-                padding: '6px 0',
-                fontFamily: 'inherit',
+                padding: '8px 0',
+                minHeight: 40,
+                fontFamily: 'inherit'
               }}
             >
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,.4)', fontWeight: 600 }}>Nouveautés &amp; Changelog</span>
-              <span style={{
-                fontSize: 14,
-                color: 'rgba(255,255,255,.25)',
-                transition: 'transform 0.2s',
-                display: 'inline-block',
-                transform: showChangelog ? 'rotate(180deg)' : 'rotate(0deg)'
-              }}>&#8964;</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.78))', fontWeight: 600 }}>
+                Nouveautés &amp; Changelog
+              </span>
+              <span
+                aria-hidden="true"
+                style={{
+                  fontSize: 14,
+                  color: 'var(--text-muted, rgba(255,255,255,.62))',
+                  transition: 'transform 0.2s',
+                  display: 'inline-block',
+                  transform: showChangelog ? 'rotate(180deg)' : 'rotate(0deg)'
+                }}
+              >
+                ▾
+              </span>
             </button>
 
             {showChangelog && (
-              <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {CHANGELOG.map((entry, ei) => (
-                  <div key={entry.version} style={{
-                    borderRadius: 8,
-                    background: ei === 0 ? hexToRgba(theme.accent, 0.06) : 'rgba(255,255,255,.03)',
-                    border: `1px solid ${ei === 0 ? hexToRgba(theme.accent, 0.22) : 'rgba(255,255,255,.07)'}`,
-                    padding: '10px 12px'
-                  }}>
+                  <div
+                    key={entry.version}
+                    style={{
+                      borderRadius: 10,
+                      background: ei === 0 ? hexToRgba(theme.accent, 0.08) : 'rgba(255,255,255,.03)',
+                      border: `1px solid ${ei === 0 ? hexToRgba(theme.accent, 0.28) : 'var(--border-subtle, rgba(255,255,255,.09))'}`,
+                      padding: '10px 12px'
+                    }}
+                  >
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
                       <span style={{
-                        fontFamily: "'Press Start 2P', monospace",
-                        fontSize: 8,
-                        color: ei === 0 ? theme.accent : 'rgba(255,255,255,.4)'
-                      }}>v{entry.version}</span>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: ei === 0 ? '#fff' : 'rgba(255,255,255,.55)' }}>
+                        fontSize: 12,
+                        fontWeight: 700,
+                        fontVariantNumeric: 'tabular-nums',
+                        color: ei === 0 ? theme.accent : 'var(--text-secondary, rgba(255,255,255,.76))'
+                      }}>
+                        v{entry.version}
+                      </span>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>
                         {entry.title}
                       </span>
-                      <span style={{ marginLeft: 'auto', fontSize: 9, color: 'rgba(255,255,255,.2)' }}>
+                      <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))' }}>
                         {entry.date}
                       </span>
                     </div>
-                    <ul style={{ margin: 0, paddingLeft: 14, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <ul style={{ margin: 0, paddingLeft: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
                       {entry.items.map((item, ii) => (
-                        <li key={ii} style={{ fontSize: 10, color: 'rgba(255,255,255,.42)', lineHeight: 1.5 }}>
+                        <li key={ii} style={{ fontSize: 12, color: 'var(--text-secondary, rgba(255,255,255,.76))', lineHeight: 1.45 }}>
                           {item}
                         </li>
                       ))}
@@ -422,58 +546,94 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
               </div>
             )}
           </div>
-        </div>
+        </section>
+
+        {/* Native PWA Install Panel (Android / Desktop Chrome / Edge) */}
+        {installPrompt && !isStandalone && (
+          <section style={{
+            background: 'var(--surface-1, rgba(255,255,255,.05))',
+            borderRadius: 12,
+            border: `1px solid ${hexToRgba(theme.accent, 0.4)}`,
+            marginBottom: 14,
+            padding: '14px'
+          }}>
+            <h2 style={{ fontSize: 11, color: theme.accent, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 }}>
+              Installer l&apos;application (PWA)
+            </h2>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.78))', lineHeight: 1.5, marginBottom: 12 }}>
+              Installez PokéClasseur sur votre appareil pour l&apos;ouvrir en plein écran et l&apos;utiliser hors-ligne.
+            </p>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await installPrompt.prompt();
+                  await installPrompt.userChoice;
+                } finally {
+                  onInstallPromptClear?.();
+                }
+              }}
+              className="interactive-card"
+              style={{
+                width: '100%',
+                padding: '11px 14px',
+                minHeight: 44,
+                borderRadius: 10,
+                border: 'none',
+                background: theme.accent,
+                color: theme.accentFg || '#0a0a0f',
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: 700,
+                fontFamily: 'inherit'
+              }}
+            >
+              📲 Installer PokéClasseur
+            </button>
+          </section>
+        )}
 
         {/* iOS Installation Panel */}
         {isIOS && !isStandalone && (
-          <div style={{
-            background: 'rgba(255,255,255,.05)',
+          <section style={{
+            background: 'var(--surface-1, rgba(255,255,255,.05))',
             borderRadius: 12,
-            border: `1.5px solid ${theme.accent}44`,
-            marginBottom: 16,
-            padding: '12px 14px 14px',
-            boxShadow: `0 0 15px ${theme.accent}0a`
+            border: `1px solid ${hexToRgba(theme.accent, 0.4)}`,
+            marginBottom: 14,
+            padding: '14px'
           }}>
-            <div style={{ fontSize: 10, color: theme.accent, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 10 }}>
+            <h2 style={{ fontSize: 11, color: theme.accent, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 }}>
               Installer sur iPhone / iPad
-            </div>
-            
-            <p style={{ fontSize: 12, color: 'rgba(255,255,255,.6)', lineHeight: 1.5, margin: '0 0 12px 0' }}>
-              Ajoutez l'application sur votre écran d'accueil pour l'utiliser en plein écran (sans les barres de navigation du navigateur) :
+            </h2>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.78))', lineHeight: 1.5, marginBottom: 10 }}>
+              Ajoutez l&apos;application sur votre écran d&apos;accueil pour l&apos;utiliser en plein écran :
             </p>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12, color: 'rgba(255,255,255,.85)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 16, width: 24, textAlign: 'center' }}>1️⃣</span>
-                <span>Appuyez sur le bouton <strong>Partager</strong> 📤 (icône carré + flèche en bas de Safari).</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 16, width: 24, textAlign: 'center' }}>2️⃣</span>
-                <span>Faites défiler le menu et sélectionnez <strong>Sur l'écran d'accueil</strong> 📲.</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 16, width: 24, textAlign: 'center' }}>3️⃣</span>
-                <span>Cliquez sur <strong>Ajouter</strong> en haut à droite.</span>
-              </div>
-            </div>
-          </div>
+            <ol style={{ paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: '#fff' }}>
+              <li>Appuyez sur <strong>Partager</strong> en bas de Safari.</li>
+              <li>Sélectionnez <strong>Sur l&apos;écran d&apos;accueil</strong>.</li>
+              <li>Appuyez sur <strong>Ajouter</strong> en haut à droite.</li>
+            </ol>
+          </section>
         )}
 
         {/* Recalculate button */}
         <button
+          type="button"
           onClick={handleApply}
+          className="interactive-card"
           style={{
             width: '100%',
-            padding: 16,
+            padding: 15,
+            minHeight: 48,
             borderRadius: 12,
             border: 'none',
             background: okk ? '#22c55e' : theme.accent,
-            color: '#fff',
+            color: okk ? '#0a0a0f' : (theme.accentFg || '#0a0a0f'),
             cursor: 'pointer',
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: 700,
             fontFamily: 'inherit',
-            transition: 'background 0.3s',
+            transition: 'background 0.2s',
             marginBottom: 10
           }}
         >
@@ -482,58 +642,205 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
 
         {/* Replay Tour Button */}
         <button
+          type="button"
           onClick={onReplayTour}
+          className="interactive-card"
           style={{
             width: '100%',
-            padding: 16,
+            padding: 15,
+            minHeight: 48,
             borderRadius: 12,
-            border: '1px solid rgba(255,255,255,.12)',
-            background: 'rgba(255,255,255,.04)',
-            color: 'rgba(255,255,255,.75)',
+            border: '1px solid var(--border-subtle, rgba(255,255,255,.14))',
+            background: 'var(--surface-1, rgba(255,255,255,.05))',
+            color: '#fff',
             cursor: 'pointer',
-            fontSize: 13,
-            fontWeight: 700,
+            fontSize: 14,
+            fontWeight: 600,
             fontFamily: 'inherit',
-            transition: 'all 0.3s',
             marginBottom: 10
           }}
-          onPointerDown={ev => { ev.currentTarget.style.background = 'rgba(255,255,255,.08)'; }}
-          onPointerUp={ev => { ev.currentTarget.style.background = 'rgba(255,255,255,.04)'; }}
-          onPointerLeave={ev => { ev.currentTarget.style.background = 'rgba(255,255,255,.04)'; }}
         >
-          ✨ Rejouer le guide d'accueil
+          ✨ Rejouer le guide d&apos;accueil
         </button>
 
-        {/* Reset application button */}
+        {/* Destructive Reset button (danger semantic color) */}
         <button
-          onClick={onReset}
+          type="button"
+          onClick={() => setConfirmResetOpen(true)}
+          className="interactive-card"
           style={{
             width: '100%',
-            padding: 16,
+            padding: 15,
+            minHeight: 48,
             borderRadius: 12,
-            border: `1px solid ${theme.accent}`,
-            background: 'transparent',
-            color: theme.accent,
+            border: '1px solid var(--danger-border, rgba(239, 68, 68, 0.45))',
+            background: 'var(--danger-bg, rgba(239, 68, 68, 0.14))',
+            color: '#fca5a5',
             cursor: 'pointer',
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: 700,
             fontFamily: 'inherit',
-            transition: 'all 0.3s',
-            marginBottom: 80
-          }}
-          onPointerDown={ev => {
-            ev.currentTarget.style.background = hexToRgba(theme.accent, 0.15);
-          }}
-          onPointerUp={ev => {
-            ev.currentTarget.style.background = 'transparent';
-          }}
-          onPointerLeave={ev => {
-            ev.currentTarget.style.background = 'transparent';
+            marginBottom: 18
           }}
         >
-          ⚠️ Réinitialiser l'application
+          ⚠️ Réinitialiser l&apos;application
         </button>
+
+        {/* Crédits & À propos */}
+        <section
+          aria-label="Crédits et liens du créateur"
+          style={{
+            background: 'var(--surface-1, rgba(255,255,255,.05))',
+            borderRadius: 12,
+            border: '1px solid var(--border-subtle, rgba(255,255,255,.11))',
+            padding: '14px',
+            marginBottom: 24
+          }}
+        >
+          <h2 style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 }}>
+            Crédits &amp; À propos
+          </h2>
+
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', lineHeight: 1.3 }}>
+              Créé par{' '}
+              <a
+                href="https://alexandre-enouf.fr/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: theme.accent, textDecoration: 'none' }}
+              >
+                Alexandre Enouf
+              </a>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary, rgba(255,255,255,.76))', marginTop: 3, lineHeight: 1.45 }}>
+              Développeur produit &amp; Builder IA · Paris, France
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+            {[
+              { label: '🌐 Portfolio', href: 'https://alexandre-enouf.fr/' },
+              { label: '⚡ Lab & Projets', href: 'https://alexandre-enouf.fr/#lab' },
+              { label: '📖 Blog', href: 'https://alexandre-enouf.fr/blog/' },
+              { label: '📦 Dépôt GitHub', href: 'https://github.com/Boblebol/pokebinder' },
+              { label: 'GitHub', href: 'https://github.com/Boblebol' },
+              { label: 'LinkedIn', href: 'https://www.linkedin.com/in/alexandreenouf-47834990' },
+              { label: '✉️ Contact', href: 'mailto:alexandre.enouf@gmail.com' }
+            ].map((item) => {
+              const isExternal = item.href.startsWith('http');
+              return (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  target={isExternal ? '_blank' : undefined}
+                  rel={isExternal ? 'noopener noreferrer' : undefined}
+                  className="interactive-card"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    padding: '7px 11px',
+                    minHeight: 34,
+                    borderRadius: 9,
+                    background: 'var(--surface-2, rgba(255,255,255,.08))',
+                    border: '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                    color: '#fff',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    textDecoration: 'none'
+                  }}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+          </div>
+
+          <p style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', lineHeight: 1.5 }}>
+            Projet open-source (licence MIT). Pokémon et ses marques associées appartiennent à Nintendo, Game Freak et The Pokémon Company.
+          </p>
+        </section>
       </div>
+
+      {/* Accessible in-app Reset Confirmation Dialog */}
+      {confirmResetOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-dialog-title"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            zIndex: 40
+          }}
+          onClick={() => setConfirmResetOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              background: 'var(--bg-elevated, #12121a)',
+              border: '1px solid var(--danger-border, rgba(239, 68, 68, 0.45))',
+              borderRadius: 16,
+              padding: 20,
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)'
+            }}
+          >
+            <h2 id="reset-dialog-title" style={{ fontSize: 17, fontWeight: 700, color: '#fff', marginBottom: 8 }}>
+              Réinitialiser PokéClasseur ?
+            </h2>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.76))', lineHeight: 1.5, marginBottom: 18 }}>
+              Cette action efface toute votre collection, vos réglages de classeurs et votre thème local. Pensez à exporter votre sauvegarde JSON avant de continuer.
+            </p>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(false)}
+                style={{
+                  flex: 1,
+                  padding: '11px 12px',
+                  minHeight: 44,
+                  borderRadius: 10,
+                  border: '1px solid var(--border-subtle, rgba(255,255,255,.16))',
+                  background: 'var(--surface-2, rgba(255,255,255,.08))',
+                  color: '#fff',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit'
+                }}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                style={{
+                  flex: 1,
+                  padding: '11px 12px',
+                  minHeight: 44,
+                  borderRadius: 10,
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#fff',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit'
+                }}
+              >
+                Tout effacer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
