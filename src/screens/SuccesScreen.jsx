@@ -79,10 +79,10 @@ function BadgeDetail({ badge, col, theme, onBack }) {
         zIndex: 20
       }}
     >
-      {/* Fond dégradé */}
+      {/* Fond halo centré sans coupure en haut */}
       <div style={{
-        background: `linear-gradient(180deg, ${hexToRgba(bc, 0.22)}, transparent 60%)`,
-        padding: '16px 16px 20px'
+        background: `radial-gradient(ellipse 75% 42% at 50% 24%, ${hexToRgba(bc, 0.2)}, transparent 75%)`,
+        padding: '14px 16px 20px'
       }}>
         <button
           ref={backBtnRef}

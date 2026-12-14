@@ -170,13 +170,14 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
         flexDirection: 'column'
       }}
     >
-      {/* Top action bar (safe-area aware, no fixed 68px offset) */}
+      {/* Top action bar (seamless with status bar, no inverted gradient seam) */}
       <div style={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: '12px 14px 10px',
-        background: `linear-gradient(180deg, ${hexToRgba(currentTc, 0.22)}, transparent)`,
+        padding: '10px 14px',
+        background: theme.bg,
+        borderBottom: '1px solid var(--border-subtle, rgba(255,255,255,.08))',
         flexShrink: 0,
         zIndex: 2
       }}>
@@ -233,7 +234,8 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
         paddingBottom: 'calc(24px + env(safe-area-inset-bottom))'
       }}>
         <div style={{
-          background: `linear-gradient(180deg, ${hexToRgba(currentTc, 0.16)}, transparent 75%)`,
+          background: `radial-gradient(ellipse 75% 60% at 50% 36%, ${hexToRgba(currentTc, 0.2)}, transparent 75%)`,
+          paddingTop: 8,
           paddingBottom: 14
         }}>
           <div style={{ display: 'flex', justifyContent: 'center', margin: '4px 0' }}>
