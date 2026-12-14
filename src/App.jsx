@@ -69,6 +69,7 @@ export default function App() {
   const [tab, setTab] = useState('pokedex');
   const [swReg, setSwReg] = useState(null);
   const [showUpdate, setShowUpdate] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
   const [tourStep, setTourStep] = useState(null);
   const [resetVersion, setResetVersion] = useState(0);
 
@@ -122,7 +123,26 @@ export default function App() {
 
   useEffect(() => {
     safeStorageSet('pokeclasseur_theme', tk);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', (THEMES[tk] || THEMES.shadow).bg);
+    }
   }, [tk]);
+
+  // Capture Android / Desktop PWA install prompt
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onAppInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
 
   const theme = THEMES[tk] || THEMES.shadow;
 
@@ -384,6 +404,8 @@ export default function App() {
                 onReset={handleReset}
                 swReg={swReg}
                 showUpdate={showUpdate}
+                installPrompt={installPrompt}
+                onInstallPromptClear={() => setInstallPrompt(null)}
                 onReplayTour={handleReplayTour}
               />
             )}

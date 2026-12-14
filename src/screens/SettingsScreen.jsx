@@ -13,7 +13,7 @@ function detectStandalone() {
   return Boolean(window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)').matches);
 }
 
-export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThemeKey, themes, onReset, swReg, showUpdate, onReplayTour }) {
+export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThemeKey, themes, onReset, swReg, showUpdate, installPrompt, onInstallPromptClear, onReplayTour }) {
   const [localCfg, setLocalCfg] = useState(() => ({ ...bcfg }));
   const [okk, setOkk] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -547,6 +547,51 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
             )}
           </div>
         </section>
+
+        {/* Native PWA Install Panel (Android / Desktop Chrome / Edge) */}
+        {installPrompt && !isStandalone && (
+          <section style={{
+            background: 'var(--surface-1, rgba(255,255,255,.05))',
+            borderRadius: 12,
+            border: `1px solid ${hexToRgba(theme.accent, 0.4)}`,
+            marginBottom: 14,
+            padding: '14px'
+          }}>
+            <h2 style={{ fontSize: 11, color: theme.accent, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 }}>
+              Installer l&apos;application (PWA)
+            </h2>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.78))', lineHeight: 1.5, marginBottom: 12 }}>
+              Installez PokéClasseur sur votre appareil pour l&apos;ouvrir en plein écran et l&apos;utiliser hors-ligne.
+            </p>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await installPrompt.prompt();
+                  await installPrompt.userChoice;
+                } finally {
+                  onInstallPromptClear?.();
+                }
+              }}
+              className="interactive-card"
+              style={{
+                width: '100%',
+                padding: '11px 14px',
+                minHeight: 44,
+                borderRadius: 10,
+                border: 'none',
+                background: theme.accent,
+                color: theme.accentFg || '#0a0a0f',
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: 700,
+                fontFamily: 'inherit'
+              }}
+            >
+              📲 Installer PokéClasseur
+            </button>
+          </section>
+        )}
 
         {/* iOS Installation Panel */}
         {isIOS && !isStandalone && (
