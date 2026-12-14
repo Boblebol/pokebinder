@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } fro
 import TabBar from './components/TabBar.jsx';
 import PokedexScreen from './screens/PokedexScreen.jsx';
 import ProductTour, { TOUR_STEPS } from './components/ProductTour.jsx';
+import UnlockToast from './components/UnlockToast.jsx';
 import { INITCOL, BCFG, PLIST, BADGES, ACHIEVEMENTS } from './data/index.js';
 import { computeSnap } from './utils/binder.js';
 import { hexToRgba } from './utils/color.js';
@@ -13,7 +14,7 @@ import {
   loadStoredCollection,
   loadStoredBcfg
 } from './utils/storage.js';
-import { getBadgeImageUrl, getTrainerAvatarUrl, PROFESSOR_MAP, TRAINER_PLACEHOLDER } from './utils/assets.js';
+import { getBadgeImageUrl, getTrainerAvatarUrl, PROFESSOR_MAP } from './utils/assets.js';
 
 const SuccesScreen = lazy(() => import('./screens/SuccesScreen.jsx'));
 const BindersScreen = lazy(() => import('./screens/BindersScreen.jsx'));
@@ -442,7 +443,7 @@ export default function App() {
             gap: 10,
             boxShadow: '0 10px 32px rgba(0, 0, 0, 0.65)',
             zIndex: 1000,
-            animation: 'updateBannerSlideUp 0.3s ease'
+            animation: 'updateBannerSlideUp 280ms var(--ease-ios)'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
@@ -507,148 +508,20 @@ export default function App() {
         </div>
       )}
 
-      {/* Achievement / Badge Unlock Toast (Queued + aria-live) */}
-      <div aria-live="polite" aria-atomic="true">
-        {activeToast && (
-          <div
-            key={activeToast.id}
-            role="status"
-            style={{
-              position: 'absolute',
-              top: 'calc(env(safe-area-inset-top, 0px) + 28px)',
-              left: 14,
-              right: 14,
-              background: 'var(--bg-elevated, #12121a)',
-              border: `1.5px solid ${hexToRgba(activeToast.color, 0.55)}`,
-              borderRadius: 14,
-              padding: '12px 14px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              boxShadow: '0 10px 32px rgba(0, 0, 0, 0.65)',
-              zIndex: 2000,
-              animation: 'toastSlideDown 0.3s ease'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
-              <div style={{
-                width: 40,
-                height: 40,
-                borderRadius: '50%',
-                background: hexToRgba(activeToast.color, 0.18),
-                border: `2px solid ${hexToRgba(activeToast.color, 0.55)}`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 20,
-                flexShrink: 0,
-                overflow: 'hidden'
-              }}>
-                {activeToast.imageUrl ? (
-                  <img
-                    src={activeToast.imageUrl}
-                    alt=""
-                    width={40}
-                    height={40}
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = TRAINER_PLACEHOLDER;
-                    }}
-                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                  />
-                ) : (
-                  activeToast.icon
-                )}
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ color: '#fff', fontSize: 11, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase' }}>
-                  {activeToast.title}
-                  {toastQueue.length > 1 && (
-                    <span style={{ marginLeft: 6, color: 'var(--text-muted, rgba(255,255,255,.62))' }}>
-                      (+{toastQueue.length - 1})
-                    </span>
-                  )}
-                </div>
-                <div style={{
-                  color: 'var(--text-secondary, rgba(255,255,255,.84))',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  marginTop: 2,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}>
-                  {activeToast.badgeImageUrl && (
-                    <img
-                      src={activeToast.badgeImageUrl}
-                      alt=""
-                      width={16}
-                      height={16}
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.style.display = 'none';
-                      }}
-                      style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }}
-                    />
-                  )}
-                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {activeToast.subtitle}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeToast.type === 'badge') {
-                    setSuccesBadgeId(activeToast.badge.id);
-                  }
-                  setTab('succes');
-                  dismissCurrentToast();
-                }}
-                style={{
-                  background: theme.accent,
-                  border: 'none',
-                  color: theme.accentFg,
-                  padding: '8px 12px',
-                  minHeight: 34,
-                  borderRadius: 9,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                Voir
-              </button>
-              <button
-                type="button"
-                aria-label="Fermer la notification"
-                onClick={dismissCurrentToast}
-                style={{
-                  background: 'var(--surface-2, rgba(255, 255, 255, 0.09))',
-                  border: 'none',
-                  color: '#fff',
-                  width: 32,
-                  height: 32,
-                  borderRadius: 8,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  fontFamily: 'inherit'
-                }}
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      {/* Achievement / Badge Unlock Toast (Swipeable Sonner / Dynamic Island style) */}
+      <UnlockToast
+        toast={activeToast}
+        queueLength={toastQueue.length}
+        theme={theme}
+        onView={(t) => {
+          if (t.type === 'badge') {
+            setSuccesBadgeId(t.badge.id);
+          }
+          setTab('succes');
+          dismissCurrentToast();
+        }}
+        onDismiss={dismissCurrentToast}
+      />
 
       {/* Guided Onboarding Product Tour */}
       {tourStep !== null && (

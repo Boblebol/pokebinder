@@ -165,7 +165,7 @@ export default function ProductTour({ step, onNext, onPrev, onClose, theme }) {
     background: 'rgba(0, 0, 0, 0.65)',
     zIndex: 1999,
     pointerEvents: 'auto',
-    transition: 'all 0.25s ease'
+    transition: 'opacity 220ms var(--ease-out)'
   };
 
   const getTooltipPosition = () => {
@@ -280,7 +280,7 @@ export default function ProductTour({ step, onNext, onPrev, onClose, theme }) {
           padding: '18px 20px 16px',
           boxShadow: '0 16px 40px rgba(0, 0, 0, 0.72)',
           zIndex: 2002,
-          animation: 'tourBubbleEnter 0.28s ease',
+          animation: 'tourBubbleEnter 240ms var(--ease-out)',
           pointerEvents: 'auto'
         }}
       >

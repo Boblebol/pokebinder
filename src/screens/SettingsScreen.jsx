@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { hexToRgba } from '../utils/color.js';
 import { safeStorageGet, safeStorageSet } from '../utils/storage.js';
 import { CHANGELOG } from '../data/changelog.js';
+import { usePresence } from '../hooks/usePresence.js';
+import { useSwipeDismiss } from '../hooks/useSwipeDismiss.js';
 
 function detectIOS() {
   if (typeof navigator === 'undefined') return false;
@@ -22,6 +24,25 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
   const [lastCheck, setLastCheck] = useState(() => safeStorageGet('pokeclasseur_last_update_check'));
   const [showChangelog, setShowChangelog] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const resetSheet = usePresence(confirmResetOpen, 210);
+  const sheetBackdropRef = useRef(null);
+  const { targetRef: sheetRef, handlers: sheetHandlers } = useSwipeDismiss({
+    direction: 'down',
+    onDismiss: () => setConfirmResetOpen(false),
+    backdropRef: sheetBackdropRef
+  });
+
+  useEffect(() => {
+    if (!confirmResetOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setConfirmResetOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmResetOpen]);
 
   const isIOS = detectIOS();
   const isStandalone = detectStandalone();
@@ -254,33 +275,12 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
               aria-checked={localCfg.familyRule}
               aria-label="Activer la règle famille"
               onClick={() => upd('familyRule', !localCfg.familyRule)}
+              className="ios-switch"
               style={{
-                width: 50,
-                height: 30,
-                borderRadius: 15,
-                border: 'none',
-                background: localCfg.familyRule ? '#22c55e' : 'rgba(255,255,255,.18)',
-                cursor: 'pointer',
-                position: 'relative',
-                transition: 'background 0.2s',
-                flexShrink: 0,
-                padding: 0
+                background: localCfg.familyRule ? '#22c55e' : 'rgba(255,255,255,.18)'
               }}
             >
-              <span
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  top: 3,
-                  left: localCfg.familyRule ? 23 : 3,
-                  width: 24,
-                  height: 24,
-                  borderRadius: '50%',
-                  background: '#fff',
-                  boxShadow: '0 1px 4px rgba(0,0,0,.35)',
-                  transition: 'left 0.2s'
-                }}
-              />
+              <span aria-hidden="true" className="ios-switch-thumb" />
             </button>
           </div>
           {localCfg.familyRule && (
@@ -762,55 +762,63 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
         </section>
       </div>
 
-      {/* Accessible in-app Reset Confirmation Dialog */}
-      {confirmResetOpen && (
+      {/* Accessible iOS Bottom Sheet (Vaul style) for Reset Confirmation */}
+      {resetSheet.mounted && (
         <div
+          ref={sheetBackdropRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="reset-dialog-title"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: 'rgba(0, 0, 0, 0.72)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 20,
-            zIndex: 40
-          }}
+          className="ios-sheet-backdrop"
+          data-phase={resetSheet.phase}
           onClick={() => setConfirmResetOpen(false)}
         >
           <div
+            ref={sheetRef}
+            {...sheetHandlers}
+            className="ios-sheet-panel"
+            data-phase={resetSheet.phase}
             onClick={(e) => e.stopPropagation()}
             style={{
-              width: '100%',
-              maxWidth: 360,
               background: 'var(--bg-elevated, #12121a)',
-              border: '1px solid var(--danger-border, rgba(239, 68, 68, 0.45))',
-              borderRadius: 16,
-              padding: 20,
-              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)'
+              borderTop: '1px solid var(--danger-border, rgba(239, 68, 68, 0.45))',
+              borderLeft: '1px solid var(--border-subtle, rgba(255,255,255,.1))',
+              borderRight: '1px solid var(--border-subtle, rgba(255,255,255,.1))',
+              padding: '10px 20px calc(22px + env(safe-area-inset-bottom))',
+              boxShadow: '0 -16px 48px rgba(0, 0, 0, 0.72)'
             }}
           >
-            <h2 id="reset-dialog-title" style={{ fontSize: 17, fontWeight: 700, color: '#fff', marginBottom: 8 }}>
+            {/* iOS Grabber Pill */}
+            <div
+              aria-hidden="true"
+              style={{
+                width: 36,
+                height: 4,
+                borderRadius: 2,
+                background: 'rgba(255, 255, 255, 0.26)',
+                margin: '0 auto 16px'
+              }}
+            />
+            <h2 id="reset-dialog-title" style={{ fontSize: 18, fontWeight: 700, color: '#fff', marginBottom: 8 }}>
               Réinitialiser PokéClasseur ?
             </h2>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.76))', lineHeight: 1.5, marginBottom: 18 }}>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.76))', lineHeight: 1.5, marginBottom: 20 }}>
               Cette action efface toute votre collection, vos réglages de classeurs et votre thème local. Pensez à exporter votre sauvegarde JSON avant de continuer.
             </p>
-            <div style={{ display: 'flex', gap: 10 }}>
+            <div data-no-swipe="true" style={{ display: 'flex', gap: 10 }}>
               <button
                 type="button"
                 onClick={() => setConfirmResetOpen(false)}
+                className="interactive-card"
                 style={{
                   flex: 1,
-                  padding: '11px 12px',
-                  minHeight: 44,
-                  borderRadius: 10,
+                  padding: '12px 12px',
+                  minHeight: 46,
+                  borderRadius: 12,
                   border: '1px solid var(--border-subtle, rgba(255,255,255,.16))',
                   background: 'var(--surface-2, rgba(255,255,255,.08))',
                   color: '#fff',
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: 600,
                   cursor: 'pointer',
                   fontFamily: 'inherit'
@@ -821,15 +829,16 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
               <button
                 type="button"
                 onClick={handleConfirmReset}
+                className="interactive-card"
                 style={{
                   flex: 1,
-                  padding: '11px 12px',
-                  minHeight: 44,
-                  borderRadius: 10,
+                  padding: '12px 12px',
+                  minHeight: 46,
+                  borderRadius: 12,
                   border: 'none',
                   background: '#ef4444',
                   color: '#fff',
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: 700,
                   cursor: 'pointer',
                   fontFamily: 'inherit'
