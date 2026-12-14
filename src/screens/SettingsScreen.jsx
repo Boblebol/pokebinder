@@ -25,11 +25,9 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
   const [showChangelog, setShowChangelog] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const resetSheet = usePresence(confirmResetOpen, 210);
-  const sheetBackdropRef = useRef(null);
-  const { targetRef: sheetRef, handlers: sheetHandlers } = useSwipeDismiss({
+  const { targetRef: sheetRef, backdropRef: sheetBackdropRef, handlers: sheetHandlers } = useSwipeDismiss({
     direction: 'down',
-    onDismiss: () => setConfirmResetOpen(false),
-    backdropRef: sheetBackdropRef
+    onDismiss: () => setConfirmResetOpen(false)
   });
 
   useEffect(() => {

@@ -47,12 +47,10 @@ function encUnlock(enc, col) {
 function BadgeDetail({ badge, col, theme, onBack, phase = 'entered' }) {
   const [encIdx, setEncIdx] = useState(0);
   const backBtnRef = useRef(null);
-  const backdropRef = useRef(null);
-  const { targetRef, handlers } = useSwipeDismiss({
+  const { targetRef, backdropRef, handlers } = useSwipeDismiss({
     direction: 'right',
     edgeZone: 36,
-    onDismiss: onBack,
-    backdropRef
+    onDismiss: onBack
   });
 
   useEffect(() => {
@@ -640,18 +638,6 @@ function AchievementGridCard({ ach, col }) {
           </div>
         )}
       </div>
-
-      {/* Badge Detail Overlay with iOS NavigationStack & edge-swipe back */}
-      {badgePresence.mounted && sel && (
-        <BadgeDetail
-          key={sel.id}
-          badge={sel}
-          col={col}
-          theme={theme}
-          phase={badgePresence.phase}
-          onBack={() => setBadgeOpen(false)}
-        />
-      )}
     </div>
   );
 }

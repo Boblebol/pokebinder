@@ -3,26 +3,23 @@ import { rubberband, shouldDismissGesture } from '../utils/motion.js';
 
 /**
  * Direct-manipulation 1:1 pointer swipe-to-dismiss hook.
- * Writes directly to DOM `style.transform` (and optional backdrop `style.opacity`)
+ * Writes directly to DOM `style.transform` (and optional `backdropRef.current.style.opacity`)
  * during the track phase — zero React re-renders per pointermove.
  *
  * @param {Object} options
  * @param {'right' | 'down' | 'up'} options.direction
  * @param {() => void} options.onDismiss
  * @param {number} [options.edgeZone] - Optional left-edge activation zone in px (for iOS edge-swipe back)
- * @param {React.RefObject<HTMLElement>} [options.backdropRef] - Optional linked backdrop to fade 1:1
- * @param {React.RefObject<HTMLElement>} [options.scrollRef] - Optional inner scroll container (blocks 'down' swipe if scrollTop > 0)
  * @param {boolean} [options.enabled=true]
  */
 export function useSwipeDismiss({
   direction,
   onDismiss,
   edgeZone = 0,
-  backdropRef = null,
-  scrollRef = null,
   enabled = true
 }) {
   const targetRef = useRef(null);
+  const backdropRef = useRef(null);
   const dragRef = useRef(null);
 
   const isHorizontal = direction === 'right';
@@ -39,13 +36,13 @@ export function useSwipeDismiss({
   }, [isHorizontal]);
 
   const setBackdrop = useCallback((progress, withTransition, durationMs = 240) => {
-    const bd = backdropRef?.current;
+    const bd = backdropRef.current;
     if (!bd) return;
     bd.style.transition = withTransition
       ? `opacity ${durationMs}ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1))`
       : 'none';
     bd.style.opacity = String(Math.max(0, Math.min(1, 1 - progress)));
-  }, [backdropRef]);
+  }, []);
 
   const onPointerDown = useCallback((e) => {
     if (!enabled || (e.button !== undefined && e.button !== 0)) return;
@@ -60,10 +57,6 @@ export function useSwipeDismiss({
       if (localX > edgeZone) return;
     }
 
-    if (direction === 'down' && scrollRef?.current && scrollRef.current.scrollTop > 2) {
-      return;
-    }
-
     dragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -75,7 +68,7 @@ export function useSwipeDismiss({
       cancelled: false,
       dimension: isHorizontal ? rect.width || window.innerWidth : rect.height || window.innerHeight
     };
-  }, [enabled, edgeZone, direction, scrollRef, isHorizontal]);
+  }, [enabled, edgeZone, direction, isHorizontal]);
 
   const onPointerMove = useCallback((e) => {
     const st = dragRef.current;
@@ -93,7 +86,6 @@ export function useSwipeDismiss({
         st.cancelled = true;
         return;
       }
-      // Require initial movement along dismiss direction (allow tiny opposite rubber-band once locked)
       if (primary * sign < 0 && edgeZone > 0) {
         st.cancelled = true;
         return;
@@ -169,6 +161,7 @@ export function useSwipeDismiss({
 
   return {
     targetRef,
+    backdropRef,
     handlers: {
       onPointerDown,
       onPointerMove,

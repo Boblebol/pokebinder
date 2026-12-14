@@ -74,12 +74,10 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
   const [selectedForm, setSelectedForm] = useState(null);
   const [extraData, setExtraData] = useState(heavyDataCache);
   const backBtnRef = useRef(null);
-  const backdropRef = useRef(null);
-  const { targetRef, handlers } = useSwipeDismiss({
+  const { targetRef, backdropRef, handlers } = useSwipeDismiss({
     direction: 'right',
     edgeZone: 36,
-    onDismiss: onBack,
-    backdropRef
+    onDismiss: onBack
   });
 
   useEffect(() => {
@@ -715,6 +713,7 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
             </Card>
           )}
         </div>
+      </div>
       </div>
     </>
   );
