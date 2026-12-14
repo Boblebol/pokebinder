@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pokeclasseur-cache-v3.0.0';
+const CACHE_NAME = 'pokeclasseur-cache-v3.0.1';
 const IMAGE_CACHE = 'pokeclasseur-images-v1';
 
 const STATIC_ASSETS = [
@@ -77,12 +77,14 @@ self.addEventListener('fetch', (event) => {
       caches.open(IMAGE_CACHE).then((cache) =>
         cache.match(event.request).then((cached) => {
           if (cached) return cached;
-          return fetch(event.request).then((networkResponse) => {
-            if (networkResponse.ok || networkResponse.type === 'opaque') {
-              cache.put(event.request, networkResponse.clone());
-            }
-            return networkResponse;
-          });
+          return fetch(event.request)
+            .then((networkResponse) => {
+              if (networkResponse.ok || networkResponse.type === 'opaque') {
+                cache.put(event.request, networkResponse.clone());
+              }
+              return networkResponse;
+            })
+            .catch(() => new Response('', { status: 504, statusText: 'Offline' }));
         })
       )
     );
