@@ -4,6 +4,13 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [3.0.1] - 2026-12-14
+
+### Corrigé
+
+- **Affichage des sprites Pokémon, dresseurs et badges en PWA** : ajout des 4 CDN d'images (`assets.pokemon.com`, `raw.githubusercontent.com`, `play.pokemonshowdown.com`, `archives.bulbagarden.net`) dans la directive CSP `connect-src` de `netlify.toml` (indispensable pour les `fetch()` interceptés par le Service Worker `sw.js`) + fallback hors-ligne propre dans `sw.js`.
+- **Barre du haut en mode PWA standalone (iOS)** : application de `env(safe-area-inset-top)` directement sur `.app-shell` avec synchronisation du fond `html`/`body` sur le thème actif afin que les en-têtes et le contenu défilant ne se fondent plus dans la barre de statut / Dynamic Island.
+
 ## [3.0.0] - 2026-12-14
 
 ### Ajouté

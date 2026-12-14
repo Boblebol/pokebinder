@@ -1,6 +1,15 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '3.0.1',
+    date: '2026-12-14',
+    title: 'Correctif Assets PWA & Safe-Area iOS',
+    items: [
+      '🖼️ Restauration des sprites Pokémon, dresseurs et badges en mode PWA (ajout des CDN d\'images dans la CSP connect-src pour le Service Worker)',
+      '📱 Fix de la barre du haut en mode PWA iOS : zone de sécurité dédiée sous la barre de statut / Dynamic Island sans chevauchement ni fondu au scroll',
+    ],
+  },
+  {
     version: '3.0.0',
     date: '2026-12-14',
     title: 'Refonte Performance, Accessibilité, PWA & Crédits',
