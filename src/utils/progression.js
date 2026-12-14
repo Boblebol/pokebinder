@@ -62,24 +62,41 @@ export function getMainRegionIdFromBadge(badgeRegion) {
 }
 
 /**
- * Catégorise un badge dresseur dans les groupes UI (arene, conseil4, maitre, teamstar, rival).
- * Les Kahunas et Capitaines d'Alola sont rattachés à 'arene' pour ne plus être orphelins.
+ * Catégorise un badge dresseur dans les groupes UI de SuccesScreen
+ * ('arene', 'conseil 4', 'maitre ligue').
+ * Les Kahunas et Capitaines d'Alola sont rattachés à 'arene'.
  */
 export function getBadgeCategory(badge) {
   const role = (badge?.role || '').toLowerCase();
-  if (role.includes('maître') || role.includes('maitre')) return 'maitre';
-  if (role.includes('conseil') || role.includes('élite') || role.includes('elite')) return 'conseil4';
-  if (role.includes('star')) return 'teamstar';
-  if (role.includes('rival')) return 'rival';
+  const name = (badge?.name || '').toLowerCase();
   if (
     role.includes('arène') ||
     role.includes('arene') ||
-    role.includes('champion') ||
+    role.includes('gym') ||
     role.includes('kahuna') ||
     role.includes('capitaine') ||
     role.includes('doyen')
   ) {
     return 'arene';
+  }
+  if (
+    role.includes('conseil') ||
+    role.includes('quatre') ||
+    role.includes('elite') ||
+    role.includes('élite') ||
+    role.includes('c4')
+  ) {
+    return 'conseil 4';
+  }
+  if (
+    role.includes('maître') ||
+    role.includes('maitre') ||
+    role.includes('rival') ||
+    role.includes('champion') ||
+    name.includes('maitre') ||
+    name.includes('maître')
+  ) {
+    return 'maitre ligue';
   }
   return 'autre';
 }
@@ -88,17 +105,24 @@ export function getBadgeCategory(badge) {
  * Catégorise un succès (achievement) de façon cohérente sans branches mortes.
  */
 export function getAchievementCategory(ach) {
-  const id = ach?.id || '';
-  const cat = (ach?.cat || '').toLowerCase();
-  if (cat === 'pokedex') return 'pokedex';
-  if (id.startsWith('champ-')) return 'champions';
-  if (id.startsWith('recherche-')) return 'recherche';
-  if (id.startsWith('leg-')) return 'legendaires';
-  if (id.startsWith('type-')) return 'types';
-  if (cat === 'secret' || ach?.secret) return 'secret';
-  if (cat === 'ligue' || cat === 'maitre') return 'ligue';
-  if (cat === 'special' || cat === 'global' || cat === 'collection') return 'special';
-  return 'autre';
+  if (!ach) return 'autre';
+  switch (ach.type) {
+    case 'starters':
+      return 'starter';
+    case 'prof':
+      return 'prof';
+    case 'gyms':
+      return 'arene';
+    case 'maitrise':
+      return 'maitrise';
+    case 'pokedex':
+      return 'pokedex';
+    case 'special':
+      if (ach.id === 'dresseur-ultime') return 'pokedex';
+      return 'special';
+    default:
+      return 'autre';
+  }
 }
 
 /**

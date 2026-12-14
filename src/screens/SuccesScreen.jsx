@@ -1,9 +1,10 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import PkImg from '../components/PkImg.jsx';
 import { BADGES } from '../data/badges.js';
-import { ACHIEVEMENTS, PKM, STATS, TYPE_COLORS } from '../data/index.js';
+import { ACHIEVEMENTS, PKM, STATS, TYPE_COLORS, STATUS_CONFIG } from '../data/index.js';
 import { hexToRgba } from '../utils/color.js';
 import { getBadgeImageUrl, getTrainerAvatarUrl, PROFESSOR_MAP, TRAINER_PLACEHOLDER, BADGE_PLACEHOLDER } from '../utils/assets.js';
+import { isBadgeUnlocked, getBadgeCategory, getAchievementCategory, getBadgeRegionKeys } from '../utils/progression.js';
 
 // ── Config régions ─────────────────────────────────────────────────────────
 const REGION_LABELS = {
@@ -19,10 +20,21 @@ const REGION_LABELS = {
   sv:     { l: '🍊 Paldea',  order: 10 },
 };
 
-const STAT_LABELS = ['PV', 'Atk', 'Déf', 'Atk.S', 'Dé.S', 'Vit'];
-const STAT_COLORS = ['#ff5f5f', '#ff8c42', '#f0d060', '#7b8cde', '#7dd9a3', '#80cfff'];
+const STAT_LABELS = ['PV', 'Atk', 'Déf', 'Atq.S', 'Déf.S', 'Vit'];
 
-// ── Utilitaire unlock ──────────────────────────────────────────────────────
+const CATEGORY_FILTERS = [
+  { k: 'all',          l: 'Tout',           c: '#ffffff' },
+  { k: 'starter',      l: '🌱 Starters',    c: '#4ade80' },
+  { k: 'arene',        l: '🏅 Arènes',      c: '#38bdf8' },
+  { k: 'conseil 4',    l: '⚔️ Conseil 4',   c: '#a78bfa' },
+  { k: 'maitre ligue', l: '👑 Ligue/Maître', c: '#fbbf24' },
+  { k: 'prof',         l: '🎓 Professeur',  c: '#f472b6' },
+  { k: 'pokedex',      l: '📖 Pokédex',     c: '#fb923c' },
+  { k: 'maitrise',     l: '🥋 Maîtrises',   c: '#c4b5fd' },
+  { k: 'special',      l: '🌟 Spéciaux',    c: '#a78bfa' },
+];
+
+// ── Utilitaire unlock d'une rencontre ──────────────────────────────────────
 function encUnlock(enc, col) {
   const ids = [...new Set((enc?.team || []).map(m => m.id).filter(Boolean))];
   const owned = ids.filter(id => col[id] === 'rangé' || col[id] === 'en main').length;
@@ -32,6 +44,19 @@ function encUnlock(enc, col) {
 // ── Vue détail badge ───────────────────────────────────────────────────────
 function BadgeDetail({ badge, col, theme, onBack }) {
   const [encIdx, setEncIdx] = useState(0);
+  const backBtnRef = useRef(null);
+
+  useEffect(() => {
+    backBtnRef.current?.focus();
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onBack();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onBack]);
 
   const enc = badge.encounters[encIdx] || badge.encounters[0];
   const { ids, owned, isComplete } = encUnlock(enc, col);
@@ -41,78 +66,98 @@ function BadgeDetail({ badge, col, theme, onBack }) {
   const badgeImgUrl = badge.badgeName ? getBadgeImageUrl(badge.badgeName) : null;
 
   return (
-    <div style={{
-      position: 'absolute', inset: 0,
-      overflow: 'auto',
-      animation: 'slideIn .26s ease',
-      background: theme.bg
-    }}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Détail du badge ${badge.name}`}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        overflow: 'auto',
+        animation: 'slideIn .26s ease',
+        background: theme.bg,
+        zIndex: 20
+      }}
+    >
       {/* Fond dégradé */}
       <div style={{
-        background: `linear-gradient(180deg, ${hexToRgba(bc, 0.22)}, transparent 55%)`,
-        padding: '68px 16px 20px'
+        background: `linear-gradient(180deg, ${hexToRgba(bc, 0.22)}, transparent 60%)`,
+        padding: 'max(16px, env(safe-area-inset-top)) 16px 20px'
       }}>
         <button
+          ref={backBtnRef}
+          type="button"
           onClick={onBack}
           style={{
-            background: 'rgba(255,255,255,.1)', border: 'none',
-            color: 'rgba(255,255,255,.8)', borderRadius: 20,
-            padding: '7px 14px', cursor: 'pointer',
-            fontSize: 12, fontFamily: 'inherit'
+            background: 'var(--surface-2, rgba(255,255,255,.1))',
+            border: '1px solid var(--border-subtle, rgba(255,255,255,.14))',
+            color: '#fff',
+            borderRadius: 20,
+            padding: '8px 16px',
+            minHeight: 40,
+            cursor: 'pointer',
+            fontSize: 13,
+            fontWeight: 600,
+            fontFamily: 'inherit'
           }}
         >
           ← Succès
         </button>
 
         {/* En-tête dresseur */}
-        <div style={{ textAlign: 'center', marginTop: 20 }}>
+        <div style={{ textAlign: 'center', marginTop: 18 }}>
           <div style={{
             width: 80, height: 80, borderRadius: '50%',
-            background: isComplete 
-              ? `linear-gradient(135deg, ${hexToRgba(bc, 0.20)}, ${hexToRgba(bc, 0.08)})` 
-              : 'rgba(255,255,255,.05)',
-            border: `3px solid ${isComplete ? hexToRgba(bc, 0.52) : 'rgba(255,255,255,.12)'}`,
+            background: isComplete
+              ? `linear-gradient(135deg, ${hexToRgba(bc, 0.20)}, ${hexToRgba(bc, 0.08)})`
+              : 'var(--surface-1, rgba(255,255,255,.05))',
+            border: `2px solid ${isComplete ? hexToRgba(bc, 0.65) : 'rgba(255,255,255,.16)'}`,
             margin: '0 auto 14px',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            overflow: 'hidden',
-            boxShadow: isComplete ? `0 0 16px ${hexToRgba(bc, 0.25)}` : 'none'
+            overflow: 'hidden'
           }}>
-            <img 
-              src={trainerImgUrl} 
-              alt={badge.name} 
+            <img
+              src={trainerImgUrl}
+              alt={badge.name}
+              width={80}
+              height={80}
               onError={(e) => {
-                e.target.src = TRAINER_PLACEHOLDER;
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = TRAINER_PLACEHOLDER;
               }}
               style={{
                 width: '100%',
                 height: '100%',
                 objectFit: 'contain',
-                filter: isComplete ? 'none' : 'grayscale(100%) opacity(.35)'
-              }} 
+                filter: isComplete ? 'none' : 'grayscale(100%) opacity(.38)'
+              }}
             />
           </div>
 
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#fff' }}>
+          <h2 style={{ fontSize: 22, fontWeight: 700, color: '#fff' }}>
             {badge.name}
-          </div>
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,.40)', marginTop: 4 }}>
+          </h2>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.72))', marginTop: 4 }}>
             {badge.role}
           </div>
-          <div style={{ fontSize: 11, color: 'rgba(255,255,255,.28)', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted, rgba(255,255,255,.58))', marginTop: 2 }}>
             📍 {badge.city} · {badge.place}
           </div>
 
           {badge.history && (
             <p style={{
-                color: 'rgba(255,255,255,.50)', fontSize: 12,
-                lineHeight: 1.6, margin: '12px auto 0', maxWidth: 290,
-                padding: '10px 14px',
-                background: 'rgba(255,255,255,.04)',
-                borderRadius: 10,
-                borderLeft: `3px solid ${hexToRgba(bc, 0.45)}`,
-                textAlign: 'left'
-              }}>
-                {badge.history}
+              color: 'var(--text-secondary, rgba(255,255,255,.74))',
+              fontSize: 13,
+              lineHeight: 1.55,
+              margin: '14px auto 0',
+              maxWidth: 360,
+              padding: '12px 14px',
+              background: 'var(--surface-1, rgba(255,255,255,.05))',
+              borderRadius: 12,
+              border: `1px solid ${hexToRgba(bc, 0.28)}`,
+              textAlign: 'left'
+            }}>
+              {badge.history}
             </p>
           )}
         </div>
@@ -121,49 +166,64 @@ function BadgeDetail({ badge, col, theme, onBack }) {
         <div style={{ marginTop: 16, display: 'flex', justifyContent: 'center' }}>
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: 10,
-            background: isComplete ? hexToRgba(bc, 0.18) : 'rgba(255,255,255,.06)',
-            border: `1px solid ${isComplete ? hexToRgba(bc, 0.42) : 'rgba(255,255,255,.12)'}`,
-            borderRadius: 24, padding: '10px 20px'
+            background: isComplete ? hexToRgba(bc, 0.18) : 'var(--surface-1, rgba(255,255,255,.06))',
+            border: `1px solid ${isComplete ? hexToRgba(bc, 0.45) : 'rgba(255,255,255,.14)'}`,
+            borderRadius: 24, padding: '10px 18px'
           }}>
-            <img 
-              src={badgeImgUrl || trainerImgUrl} 
-              alt="" 
+            <img
+              src={badgeImgUrl || trainerImgUrl}
+              alt=""
+              width={28}
+              height={28}
               onError={(e) => {
-                e.target.src = TRAINER_PLACEHOLDER;
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = BADGE_PLACEHOLDER;
               }}
               style={{
                 width: 28,
                 height: 28,
                 objectFit: 'contain',
-                filter: isComplete ? 'none' : 'grayscale(100%) opacity(.35)'
-              }} 
+                filter: isComplete ? 'none' : 'grayscale(100%) opacity(.38)'
+              }}
             />
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: isComplete ? bc : 'rgba(255,255,255,.4)' }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: isComplete ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.72))' }}>
                 {badge.badgeName || badge.role}
               </div>
-              <div style={{ fontSize: 10, color: 'rgba(255,255,255,.32)' }}>
-                {isComplete ? 'Débloqué !' : `${owned}/${ids.length} Pokémon capturés`}
+              <div style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.58))' }}>
+                {isComplete ? '✓ Débloqué' : `${owned}/${ids.length} Pokémon possédés`}
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div style={{ padding: '0 14px 28px' }}>
+      <div style={{ padding: '0 14px calc(28px + env(safe-area-inset-bottom))' }}>
         {/* Sélecteur de rencontre */}
         {badge.encounters.length > 1 && (
-          <div style={{ display: 'flex', gap: 5, marginBottom: 14, overflowX: 'auto' }}>
+          <div style={{ display: 'flex', gap: 6, marginBottom: 14, overflowX: 'auto' }}>
             {badge.encounters.map((e, i) => {
-              const { isComplete: ec } = encUnlock(e, col);
+              const active = encIdx === i;
               return (
-                <button key={e.id} onClick={() => setEncIdx(i)}
+                <button
+                  key={e.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setEncIdx(i)}
                   style={{
-                    padding: '5px 12px', borderRadius: 6, border: 'none', flexShrink: 0,
-                    background: encIdx === i ? (ec ? bc : theme.accent) : 'rgba(255,255,255,.08)',
-                    color: encIdx === i ? '#fff' : 'rgba(255,255,255,.38)',
-                    cursor: 'pointer', fontSize: 10, fontWeight: 600, fontFamily: 'inherit'
-                  }}>
+                    padding: '8px 14px',
+                    minHeight: 36,
+                    borderRadius: 8,
+                    border: active ? `1px solid ${theme.accent}` : '1px solid rgba(255,255,255,.14)',
+                    flexShrink: 0,
+                    background: active ? theme.accent : 'var(--surface-1, rgba(255,255,255,.06))',
+                    color: active ? (theme.accentFg || '#0a0a0f') : 'var(--text-secondary, rgba(255,255,255,.72))',
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    fontFamily: 'inherit'
+                  }}
+                >
                   {e.label}
                 </button>
               );
@@ -172,20 +232,25 @@ function BadgeDetail({ badge, col, theme, onBack }) {
         )}
 
         {/* Étiquette équipe */}
-        <div style={{
-          fontSize: 10, color: 'rgba(255,255,255,.30)', fontWeight: 700,
-          letterSpacing: 1, textTransform: 'uppercase', marginBottom: 12
+        <h3 style={{
+          fontSize: 12,
+          color: 'var(--text-muted, rgba(255,255,255,.6))',
+          fontWeight: 700,
+          letterSpacing: 0.8,
+          textTransform: 'uppercase',
+          marginBottom: 12
         }}>
           Équipe du dresseur
-        </div>
+        </h3>
 
-        {/* Grille pokémon — entièrement floutée si pas débloqué */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+        {/* Grille pokémon lisible 2 colonnes */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(156px, 1fr))', gap: 10 }}>
           {(enc?.team || []).map((member, i) => {
             const p = PKM[member.id];
             if (!p) return null;
             const s = col[member.id];
             const iok = s === 'rangé' || s === 'en main';
+            const stCfg = STATUS_CONFIG[s] || STATUS_CONFIG.manquant;
             const tc = TYPE_COLORS[p.types[0]] || '#888888';
             const st = STATS[member.id];
 
@@ -193,54 +258,73 @@ function BadgeDetail({ badge, col, theme, onBack }) {
               <div
                 key={`${member.id}-${i}`}
                 className={isComplete ? '' : 'blur-locked'}
+                aria-hidden={!isComplete || undefined}
                 style={{
-                  background: 'rgba(255,255,255,.05)',
-                  borderRadius: 10, padding: '10px 8px',
+                  background: 'var(--surface-1, rgba(255,255,255,.05))',
+                  borderRadius: 12,
+                  padding: '12px 10px',
                   textAlign: 'center',
-                  border: `1px solid ${isComplete ? hexToRgba(tc, 0.30) : 'rgba(255,255,255,.07)'}`,
-                  opacity: isComplete ? 1 : 0.40,
+                  border: `1px solid ${isComplete ? hexToRgba(tc, 0.35) : 'rgba(255,255,255,.08)'}`,
+                  opacity: isComplete ? 1 : 0.42,
                   position: 'relative'
                 }}
               >
                 {iok && isComplete && (
-                  <div style={{
-                    position: 'absolute', top: 5, right: 5,
-                    width: 14, height: 14, borderRadius: '50%',
-                    background: s === 'rangé' ? '#22c55e' : '#f59e0b',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 7, color: '#fff', fontWeight: 700
-                  }}>✓</div>
+                  <div
+                    title={stCfg.label}
+                    style={{
+                      position: 'absolute', top: 8, right: 8,
+                      minWidth: 20, height: 20, borderRadius: 10,
+                      padding: '0 5px',
+                      background: stCfg.color,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 10, color: '#0a0a0f', fontWeight: 800
+                    }}
+                  >
+                    {stCfg.icon}
+                  </div>
                 )}
 
-                <PkImg p={p} sz={48} />
-                <div style={{ fontSize: 9, color: '#fff', fontWeight: 700, marginTop: 4, lineHeight: 1.3 }}>
+                <PkImg p={p} sz={56} />
+                <div style={{ fontSize: 13, color: '#fff', fontWeight: 700, marginTop: 6, lineHeight: 1.25 }}>
                   {p.name}
                 </div>
                 <div style={{
-                  fontSize: 8, color: 'rgba(255,255,255,.35)',
-                  marginBottom: 5,
-                  fontFamily: "'Press Start 2P', monospace"
+                  fontSize: 11,
+                  color: 'var(--text-muted, rgba(255,255,255,.6))',
+                  marginBottom: 8,
+                  fontVariantNumeric: 'tabular-nums'
                 }}>
-                  Niv.{member.level}
+                  Niv. {member.level}
                 </div>
 
-                {/* Barres de stats */}
+                {/* Barres de stats lisibles */}
                 {st && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 7 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8 }}>
                     {STAT_LABELS.map((lbl, idx) => (
-                      <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                        <span style={{ fontSize: 6, color: 'rgba(255,255,255,.30)', width: 18, textAlign: 'right', flexShrink: 0 }}>{lbl}</span>
-                        <div style={{ flex: 1, height: 3, background: 'rgba(255,255,255,.08)', borderRadius: 2, overflow: 'hidden' }}>
+                      <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <span style={{ fontSize: 10, color: 'var(--text-muted, rgba(255,255,255,.6))', width: 32, textAlign: 'right', flexShrink: 0 }}>
+                          {lbl}
+                        </span>
+                        <div style={{ flex: 1, height: 5, background: 'rgba(255,255,255,.1)', borderRadius: 3, overflow: 'hidden' }}>
                           <div style={{
-                            width: `${Math.min(100, (st[idx] / 255) * 100)}%`,
-                            height: '100%', background: STAT_COLORS[idx], borderRadius: 2
+                            width: `${Math.min(100, (st[idx] / 200) * 100)}%`,
+                            height: '100%',
+                            background: theme.accent,
+                            borderRadius: 3
                           }} />
                         </div>
                         <span style={{
-                          fontSize: 6, color: 'rgba(255,255,255,.42)', width: 14,
-                          textAlign: 'right', flexShrink: 0,
-                          fontFamily: "'Press Start 2P', monospace"
-                        }}>{st[idx]}</span>
+                          fontSize: 10,
+                          color: '#fff',
+                          width: 24,
+                          textAlign: 'right',
+                          flexShrink: 0,
+                          fontVariantNumeric: 'tabular-nums',
+                          fontWeight: 600
+                        }}>
+                          {st[idx]}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -248,13 +332,16 @@ function BadgeDetail({ badge, col, theme, onBack }) {
 
                 {/* Attaques */}
                 {member.moves && member.moves.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, justifyContent: 'center' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, justifyContent: 'center' }}>
                     {member.moves.map((mv, mi) => (
                       <span key={mi} style={{
-                        fontSize: 7, padding: '2px 5px', borderRadius: 3,
+                        fontSize: 10,
+                        padding: '3px 6px',
+                        borderRadius: 5,
                         background: hexToRgba(tc, 0.20),
-                        border: `1px solid ${hexToRgba(tc, 0.30)}`,
-                        color: 'rgba(255,255,255,.78)', fontWeight: 600
+                        border: `1px solid ${hexToRgba(tc, 0.35)}`,
+                        color: '#fff',
+                        fontWeight: 600
                       }}>
                         {mv}
                       </span>
@@ -271,30 +358,44 @@ function BadgeDetail({ badge, col, theme, onBack }) {
 }
 
 function BadgeGridCard({ badge, col, onClick }) {
-  const enc = badge.encounters[0];
-  const { ids, owned, isComplete } = encUnlock(enc, col);
+  const isComplete = isBadgeUnlocked(badge, col);
+  // Display best encounter progress
+  const bestEnc = useMemo(() => {
+    let best = encUnlock(badge.encounters[0], col);
+    for (let i = 1; i < badge.encounters.length; i++) {
+      const cur = encUnlock(badge.encounters[i], col);
+      if (cur.isComplete || (cur.ids.length && cur.owned / cur.ids.length > (best.ids.length ? best.owned / best.ids.length : 0))) {
+        best = cur;
+      }
+    }
+    return best;
+  }, [badge.encounters, col]);
+
+  const { ids, owned } = bestEnc;
   const bc = badge.bc;
   const hasGymBadge = !!badge.badgeName;
   const trainerImgUrl = getTrainerAvatarUrl(badge.name, badge.id);
   const badgeImgUrl = badge.badgeName ? getBadgeImageUrl(badge.badgeName) : null;
 
   return (
-    <div
+    <button
+      type="button"
       onClick={onClick}
-      className="trainer-card"
+      className="trainer-card interactive-card"
       style={{
-        background: 'rgba(255,255,255,.05)',
-        borderRadius: 14, overflow: 'hidden',
+        width: '100%',
+        textAlign: 'left',
+        fontFamily: 'inherit',
+        background: 'var(--surface-1, rgba(255,255,255,.05))',
+        borderRadius: 14,
+        overflow: 'hidden',
         cursor: 'pointer',
-        border: `1px solid ${isComplete ? hexToRgba(bc, 0.40) : 'rgba(255,255,255,.08)'}`,
-        transition: 'transform 0.12s'
+        border: `1px solid ${isComplete ? hexToRgba(bc, 0.45) : 'rgba(255,255,255,.10)'}`,
+        padding: 0
       }}
-      onPointerDown={ev => { ev.currentTarget.style.transform = 'scale(0.96)'; }}
-      onPointerUp={ev => { ev.currentTarget.style.transform = 'scale(1)'; }}
-      onPointerLeave={ev => { ev.currentTarget.style.transform = 'scale(1)'; }}
     >
       {/* Barre couleur */}
-      <div style={{ height: 3, background: isComplete ? bc : 'rgba(255,255,255,.08)' }} />
+      <div style={{ height: 3, background: isComplete ? bc : 'rgba(255,255,255,.10)' }} />
 
       <div style={{ padding: '12px 12px 10px' }}>
         {/* Ligne haut : icône + compteur */}
@@ -303,80 +404,90 @@ function BadgeGridCard({ badge, col, onClick }) {
             width: 44,
             height: 44,
             borderRadius: '50%',
-            background: isComplete 
-              ? `linear-gradient(135deg, ${hexToRgba(bc, 0.15)}, ${hexToRgba(bc, 0.05)})` 
+            background: isComplete
+              ? `linear-gradient(135deg, ${hexToRgba(bc, 0.18)}, ${hexToRgba(bc, 0.06)})`
               : 'rgba(255,255,255,.06)',
-            border: `2px solid ${isComplete ? hexToRgba(bc, 0.48) : 'rgba(255,255,255,.12)'}`,
+            border: `2px solid ${isComplete ? hexToRgba(bc, 0.55) : 'rgba(255,255,255,.14)'}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             overflow: 'hidden',
             flexShrink: 0
           }}>
-            <img 
-              src={trainerImgUrl} 
-              alt="" 
+            <img
+              src={trainerImgUrl}
+              alt=""
+              width={44}
+              height={44}
               onError={(e) => {
-                e.target.src = TRAINER_PLACEHOLDER;
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = TRAINER_PLACEHOLDER;
               }}
               style={{
                 width: '100%',
                 height: '100%',
                 objectFit: 'contain',
-                filter: isComplete ? 'none' : 'grayscale(100%) opacity(.35)'
-              }} 
+                filter: isComplete ? 'none' : 'grayscale(100%) opacity(.38)'
+              }}
             />
           </div>
 
-          <div style={{ textAlign: 'right' }}>
+          <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
             <div style={{
-              fontFamily: "'Press Start 2P', monospace", fontSize: 15,
-              color: isComplete ? bc : 'rgba(255,255,255,.22)', lineHeight: 1
+              fontSize: 16,
+              fontWeight: 700,
+              color: isComplete ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.72))',
+              lineHeight: 1.1
             }}>
               {owned}
+              <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted, rgba(255,255,255,.58))' }}>
+                /{ids.length}
+              </span>
             </div>
-            <div style={{ fontSize: 10, color: 'rgba(255,255,255,.22)' }}>/{ids.length}</div>
           </div>
         </div>
 
         {/* Nom dresseur */}
-        <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', marginBottom: 1 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: '#fff', marginBottom: 2 }}>
           {badge.name}
         </div>
 
         {/* Rôle */}
-        <div style={{ fontSize: 10, color: 'rgba(255,255,255,.38)', marginBottom: 2 }}>
+        <div style={{ fontSize: 11, color: 'var(--text-secondary, rgba(255,255,255,.72))', marginBottom: 2 }}>
           {badge.role}
         </div>
 
         {/* Ville */}
-        <div style={{ fontSize: 9, color: 'rgba(255,255,255,.26)', marginBottom: hasGymBadge ? 4 : 6 }}>
+        <div style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.58))', marginBottom: hasGymBadge ? 6 : 8 }}>
           📍 {badge.city}
         </div>
 
         {/* Nom du badge (si arène) */}
         {hasGymBadge && (
-          <div style={{ marginBottom: 6 }}>
+          <div style={{ marginBottom: 8 }}>
             <span style={{
               display: 'inline-flex', alignItems: 'center', gap: 5,
-              fontSize: 9, fontWeight: 700, padding: '2px 8px', borderRadius: 4,
-              background: isComplete ? hexToRgba(bc, 0.20) : 'rgba(255,255,255,.06)',
-              border: `1px solid ${isComplete ? hexToRgba(bc, 0.38) : 'rgba(255,255,255,.10)'}`,
-              color: isComplete ? bc : 'rgba(255,255,255,.24)'
+              fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 6,
+              background: isComplete ? hexToRgba(bc, 0.22) : 'rgba(255,255,255,.06)',
+              border: `1px solid ${isComplete ? hexToRgba(bc, 0.45) : 'rgba(255,255,255,.12)'}`,
+              color: isComplete ? '#fff' : 'var(--text-muted, rgba(255,255,255,.6))'
             }}>
               {badgeImgUrl ? (
-                <img 
-                  src={badgeImgUrl} 
-                  alt="" 
+                <img
+                  src={badgeImgUrl}
+                  alt=""
+                  width={13}
+                  height={13}
                   onError={(e) => {
-                    e.target.src = BADGE_PLACEHOLDER;
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = BADGE_PLACEHOLDER;
                   }}
                   style={{
-                    width: 12,
-                    height: 12,
+                    width: 13,
+                    height: 13,
                     objectFit: 'contain',
-                    filter: isComplete ? 'none' : 'grayscale(100%) opacity(.35)'
-                  }} 
+                    filter: isComplete ? 'none' : 'grayscale(100%) opacity(.38)'
+                  }}
                 />
               ) : (
                 <span>🏅</span>
@@ -387,99 +498,29 @@ function BadgeGridCard({ badge, col, onClick }) {
         )}
 
         {/* Barre de progression */}
-        <div style={{ height: 3, background: 'rgba(255,255,255,.08)', borderRadius: 2, overflow: 'hidden' }}>
+        <div style={{ height: 4, background: 'rgba(255,255,255,.10)', borderRadius: 2, overflow: 'hidden' }}>
           <div style={{
             height: '100%',
             width: ids.length ? `${(owned / ids.length) * 100}%` : '0%',
-            background: isComplete ? bc : 'rgba(255,255,255,.22)',
-            borderRadius: 2, transition: 'width 0.3s'
+            background: isComplete ? bc : 'rgba(255,255,255,.35)',
+            borderRadius: 2,
+            transition: 'width 0.3s'
           }} />
         </div>
       </div>
-    </div>
+    </button>
   );
 }
-
-// ── Helpers de Catégorisation et Mapping ──────────────────────────────────────
-
-const mapAchRegionToBadgeRegion = (achRegion) => {
-  switch (achRegion) {
-    case 'kanto': return 'kanto';
-    case 'johto': return 'gs';
-    case 'hoenn': return 'rs';
-    case 'sinnoh': return 'dp';
-    case 'unys': return 'bw';
-    case 'kalos': return 'xy';
-    case 'alola': return 'sm';
-    case 'galar': return 'swsh';
-    case 'paldea': return 'sv';
-    default: return achRegion;
-  }
-};
-
-const getBadgeCategory = (badge) => {
-  const role = (badge.role || '').toLowerCase();
-  const name = (badge.name || '').toLowerCase();
-  if (role.includes('champion') && (role.includes('arène') || role.includes('arene') || role.includes('gym'))) {
-    return 'arene';
-  }
-  if (role.includes('conseil') || role.includes('quatre') || role.includes('elite four') || role.includes('c4') || role.includes('d\'élite')) {
-    return 'conseil 4';
-  }
-  if (role.includes('maître') || role.includes('maitre') || role.includes('rival') || role.includes('champion') || name.includes('maitre') || name.includes('maître')) {
-    return 'maitre ligue';
-  }
-  return 'autre';
-};
-
-const getAchCategory = (ach) => {
-  switch (ach.type) {
-    case 'starters':
-      return 'starter';
-    case 'prof':
-      return 'prof';
-    case 'gyms':
-      return 'arene';
-    case 'maitrise':
-      return 'maitrise';
-    case 'meta':
-    case 'stade':
-      return 'pokedex';
-    case 'special':
-      if (ach.id === 'grand-maitre') return 'maitre ligue';
-      if (ach.id === 'dresseur-ultime') return 'pokedex';
-      return 'special';
-    default:
-      return 'autre';
-  }
-};
-
-const CATEGORY_FILTERS = [
-  { k: 'all',          l: 'Tout',           c: '#ffffff' },
-  { k: 'starter',      l: '🌱 Starters',    c: '#4ade80' },
-  { k: 'arene',        l: '🏅 Arènes',      c: '#38bdf8' },
-  { k: 'conseil 4',    l: '⚔️ Conseil 4',   c: '#a78bfa' },
-  { k: 'maitre ligue', l: '👑 Ligue/Maître', c: '#fbbf24' },
-  { k: 'prof',         l: '🎓 Professeur',  c: '#f472b6' },
-  { k: 'pokedex',      l: '📖 Pokédex',     c: '#fb923c' },
-  { k: 'maitrise',     l: '🥋 Maîtrises',   c: '#e9d5ff' },
-  { k: 'special',      l: '🌟 Spéciaux',    c: '#a78bfa' },
-];
-
 
 // ── Carte succès grille ────────────────────────────────────────────────────
 function AchievementGridCard({ ach, col }) {
   const isOk = ach.check(col);
   const isSecret = ach.secret && !isOk;
 
-  const cl = isSecret ? '#4b5563' : ach.color;
+  const cl = isSecret ? '#64748b' : ach.color;
   const label = isSecret ? 'Succès Mystère' : ach.label;
   const desc = isSecret ? 'Débloquez ce succès mystère pour découvrir son secret.' : ach.desc;
   const icon = isSecret ? '🔒' : ach.icon;
-
-  const deps = (ach.id === 'grand-maitre' && !isSecret)
-    ? ACHIEVEMENTS.filter(a => a.id.startsWith('gyms-'))
-    : [];
 
   const prg = (ach.progress && !isSecret) ? ach.progress(col) : null;
   const profKey = !isSecret ? PROFESSOR_MAP[ach.id] : null;
@@ -487,21 +528,23 @@ function AchievementGridCard({ ach, col }) {
 
   return (
     <div style={{
-      background: 'rgba(255,255,255,.05)',
-      borderRadius: 14, overflow: 'hidden',
-      border: `1px solid ${isOk ? hexToRgba(cl, 0.38) : 'rgba(255,255,255,.08)'}`,
-      display: 'flex', flexDirection: 'column',
-      minHeight: 130
+      background: 'var(--surface-1, rgba(255,255,255,.05))',
+      borderRadius: 14,
+      overflow: 'hidden',
+      border: `1px solid ${isOk ? hexToRgba(cl, 0.42) : 'rgba(255,255,255,.10)'}`,
+      display: 'flex',
+      flexDirection: 'column',
+      minHeight: 134
     }}>
-      <div style={{ height: 3, background: isOk ? cl : 'rgba(255,255,255,.08)' }} />
-      <div style={{ padding: '12px 14px 10px', display: 'flex', flexDirection: 'column', flex: 1 }}>
+      <div style={{ height: 3, background: isOk ? cl : 'rgba(255,255,255,.10)' }} />
+      <div style={{ padding: '12px 12px 10px', display: 'flex', flexDirection: 'column', flex: 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
           <div style={{
             width: 44,
             height: 44,
             borderRadius: '50%',
             background: isOk ? hexToRgba(cl, 0.18) : 'rgba(255,255,255,.07)',
-            border: `2px solid ${isOk ? hexToRgba(cl, 0.45) : 'rgba(255,255,255,.12)'}`,
+            border: `2px solid ${isOk ? hexToRgba(cl, 0.5) : 'rgba(255,255,255,.14)'}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -509,75 +552,74 @@ function AchievementGridCard({ ach, col }) {
             fontSize: 20
           }}>
             {profUrl ? (
-              <img 
-                src={profUrl} 
-                alt="" 
+              <img
+                src={profUrl}
+                alt=""
+                width={44}
+                height={44}
                 onError={(e) => {
-                  e.target.src = TRAINER_PLACEHOLDER;
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = TRAINER_PLACEHOLDER;
                 }}
                 style={{
                   width: '100%',
                   height: '100%',
                   objectFit: 'contain',
-                  filter: isOk ? 'none' : 'grayscale(100%) opacity(.28)'
-                }} 
+                  filter: isOk ? 'none' : 'grayscale(100%) opacity(.38)'
+                }}
               />
             ) : (
               isOk ? icon : (isSecret ? '🔒' : icon)
             )}
           </div>
           <div style={{
-            fontSize: 9, fontWeight: 700,
-            background: isOk ? hexToRgba(cl, 0.12) : 'rgba(255,255,255,.04)',
-            color: isOk ? cl : 'rgba(255,255,255,.25)',
-            borderRadius: 6, padding: '3px 7px',
-            border: `1px solid ${isOk ? hexToRgba(cl, 0.25) : 'rgba(255,255,255,.08)'}`
+            fontSize: 10,
+            fontWeight: 700,
+            background: isOk ? hexToRgba(cl, 0.18) : 'rgba(255,255,255,.06)',
+            color: isOk ? '#fff' : 'var(--text-muted, rgba(255,255,255,.6))',
+            borderRadius: 6,
+            padding: '3px 8px',
+            border: `1px solid ${isOk ? hexToRgba(cl, 0.35) : 'rgba(255,255,255,.12)'}`
           }}>
-            {isOk ? 'Obtenu' : 'Bloqué'}
+            {isOk ? '✓ Obtenu' : 'Bloqué'}
           </div>
         </div>
 
         <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', marginBottom: 4 }}>
           {label}
         </div>
-        <div style={{ fontSize: 10, color: 'rgba(255,255,255,.38)', lineHeight: 1.4, flex: 1, marginBottom: (deps.length || prg) ? 10 : 0 }}>
+        <div style={{
+          fontSize: 11,
+          color: 'var(--text-secondary, rgba(255,255,255,.7))',
+          lineHeight: 1.45,
+          flex: 1,
+          marginBottom: prg && !isOk ? 10 : 0
+        }}>
           {desc}
         </div>
 
         {/* Barre de progression pour succès */}
         {prg && !isOk && (
-          <div style={{ marginTop: 'auto', marginBottom: deps.length ? 10 : 0 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: 'rgba(255,255,255,.3)', marginBottom: 3 }}>
+          <div style={{ marginTop: 'auto' }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: 10,
+              color: 'var(--text-muted, rgba(255,255,255,.6))',
+              marginBottom: 4,
+              fontVariantNumeric: 'tabular-nums'
+            }}>
               <span>Progression</span>
               <span>{prg.cur}/{prg.max}</span>
             </div>
-            <div style={{ height: 3, background: 'rgba(255,255,255,.08)', borderRadius: 2, overflow: 'hidden' }}>
+            <div style={{ height: 4, background: 'rgba(255,255,255,.10)', borderRadius: 2, overflow: 'hidden' }}>
               <div style={{
                 height: '100%',
-                width: `${(prg.cur / prg.max) * 100}%`,
+                width: `${prg.max ? Math.min(100, (prg.cur / prg.max) * 100) : 0}%`,
                 background: cl,
                 borderRadius: 2
               }} />
             </div>
-          </div>
-        )}
-
-        {deps.length > 0 && (
-          <div style={{ display: 'flex', gap: 4, marginTop: 'auto', flexWrap: 'wrap' }}>
-            {deps.map(dep => {
-              const dok = dep.check(col);
-              const dc = dep.color;
-              return (
-                <div key={dep.id} title={dep.label} style={{
-                  flex: 1, minWidth: 26, padding: '6px 4px', borderRadius: 6,
-                  background: dok ? hexToRgba(dc, 0.10) : 'rgba(255,255,255,.04)',
-                  border: `1px solid ${dok ? hexToRgba(dc, 0.28) : 'rgba(255,255,255,.08)'}`,
-                  textAlign: 'center', fontSize: 13
-                }}>
-                  {dok ? dep.icon : '🔒'}
-                </div>
-              );
-            })}
           </div>
         )}
       </div>
@@ -596,22 +638,16 @@ export default function SuccesScreen({
   initialRTab,
   onClearInitialFilter
 }) {
-  const [sel, setSel] = useState(null);
+  const [sel, setSel] = useState(() =>
+    initialSelectedBadgeId ? (BADGES.find((b) => b.id === initialSelectedBadgeId) || null) : null
+  );
   const [dexMode, setDexMode] = useState(initialDexMode || 'regional');
   const [catFilter, setCatFilter] = useState(initialCatFilter || 'all');
+  const [rTab, setRTab] = useState(initialRTab || 'kanto');
 
-  // Auto-open badge details from toast notification
   useEffect(() => {
-    if (initialSelectedBadgeId) {
-      const badge = BADGES.find((b) => b.id === initialSelectedBadgeId);
-      if (badge) {
-        setTimeout(() => {
-          setSel(badge);
-        }, 0);
-      }
-      if (onClearInitialSelectedBadge) {
-        onClearInitialSelectedBadge();
-      }
+    if (initialSelectedBadgeId && onClearInitialSelectedBadge) {
+      onClearInitialSelectedBadge();
     }
   }, [initialSelectedBadgeId, onClearInitialSelectedBadge]);
 
@@ -621,22 +657,12 @@ export default function SuccesScreen({
     }
   }, [onClearInitialFilter]);
 
-  // Normalisation des badges (Albert/Falkner johto -> gs)
-  const normalizedBadges = useMemo(() => {
-    return BADGES.map(b => {
-      if (b.region === 'johto') {
-        return { ...b, region: 'gs' };
-      }
-      return b;
-    });
-  }, []);
-
   const regions = useMemo(() => {
-    const regionSet = new Set(normalizedBadges.map(b => b.region));
+    const regionSet = new Set(BADGES.map(b => b.region));
     return [...regionSet]
       .filter(r => REGION_LABELS[r])
       .sort((a, b) => (REGION_LABELS[a]?.order || 99) - (REGION_LABELS[b]?.order || 99));
-  }, [normalizedBadges]);
+  }, []);
 
   const ALL_TABS = useMemo(() => [
     ...regions.map(r => ({ id: r, l: REGION_LABELS[r]?.l || r, type: 'region' })),
@@ -644,68 +670,56 @@ export default function SuccesScreen({
     { id: 'global', l: '🏆 Global', type: 'global' },
   ], [regions]);
 
-  const [rTab, setRTab] = useState(initialRTab || 'kanto');
-
-  const isUnlocked = useCallback(badge => {
-    const enc = badge.encounters[0];
-    if (!enc) return false;
-    const ids = [...new Set(enc.team.map(m => m.id).filter(Boolean))];
-    return ids.length > 0 && ids.every(id => col[id] === 'rangé' || col[id] === 'en main');
-  }, [col]);
-
   // Base des badges et succès selon dexMode et rTab
   const { baseBadges, baseAchievements } = useMemo(() => {
     if (dexMode === 'national') {
       return {
-        baseBadges: normalizedBadges,
+        baseBadges: BADGES,
         baseAchievements: ACHIEVEMENTS,
       };
-    } else {
-      if (rTab === 'tout') {
-        const regionalAchs = ACHIEVEMENTS.filter(ach => ach.region !== undefined);
-        return {
-          baseBadges: normalizedBadges,
-          baseAchievements: regionalAchs,
-        };
-      } else if (rTab === 'global') {
-        const globalAchs = ACHIEVEMENTS.filter(ach => ach.region === undefined);
-        return {
-          baseBadges: [],
-          baseAchievements: globalAchs,
-        };
-      } else {
-        const badgesOfRegion = normalizedBadges.filter(b => b.region === rTab);
-        const achsOfRegion = ACHIEVEMENTS.filter(ach => ach.region && mapAchRegionToBadgeRegion(ach.region) === rTab);
-        return {
-          baseBadges: badgesOfRegion,
-          baseAchievements: achsOfRegion,
-        };
-      }
     }
-  }, [dexMode, rTab, normalizedBadges]);
+    if (rTab === 'tout') {
+      const regionalAchs = ACHIEVEMENTS.filter(ach => ach.region && ach.region !== 'global');
+      return {
+        baseBadges: BADGES,
+        baseAchievements: regionalAchs,
+      };
+    }
+    if (rTab === 'global') {
+      const globalAchs = ACHIEVEMENTS.filter(ach => ach.region === 'global' || !ach.region);
+      return {
+        baseBadges: [],
+        baseAchievements: globalAchs,
+      };
+    }
+    const badgesOfRegion = BADGES.filter(b => b.region === rTab);
+    const achsOfRegion = ACHIEVEMENTS.filter(ach => {
+      if (!ach.region || ach.region === 'global') return false;
+      return getBadgeRegionKeys(ach.region).includes(rTab);
+    });
+    return {
+      baseBadges: badgesOfRegion,
+      baseAchievements: achsOfRegion,
+    };
+  }, [dexMode, rTab]);
 
   // Filtrage selon la catégorie sélectionnée
   const { filteredBadges, filteredAchievements } = useMemo(() => {
-    let fb = baseBadges;
-    let fa = baseAchievements;
-
-    if (catFilter !== 'all') {
-      fb = baseBadges.filter(b => getBadgeCategory(b) === catFilter);
-      fa = baseAchievements.filter(ach => getAchCategory(ach) === catFilter);
+    if (catFilter === 'all') {
+      return { filteredBadges: baseBadges, filteredAchievements: baseAchievements };
     }
-
     return {
-      filteredBadges: fb,
-      filteredAchievements: fa,
+      filteredBadges: baseBadges.filter(b => getBadgeCategory(b) === catFilter),
+      filteredAchievements: baseAchievements.filter(ach => getAchievementCategory(ach) === catFilter),
     };
   }, [baseBadges, baseAchievements, catFilter]);
 
-  // Calcul du nombre de badges et succès débloqués
-  const totalBadges = baseBadges.length;
-  const unlockedBadges = useMemo(() => baseBadges.filter(isUnlocked).length, [baseBadges, isUnlocked]);
+  // KPIs calculés sur la sélection filtrée (cohérents avec le filtre catégorie actif)
+  const totalBadges = filteredBadges.length;
+  const unlockedBadges = useMemo(() => filteredBadges.filter(b => isBadgeUnlocked(b, col)).length, [filteredBadges, col]);
 
-  const totalAchs = baseAchievements.length;
-  const unlockedAchs = useMemo(() => baseAchievements.filter(a => a.check(col)).length, [baseAchievements, col]);
+  const totalAchs = filteredAchievements.length;
+  const unlockedAchs = useMemo(() => filteredAchievements.filter(a => a.check(col)).length, [filteredAchievements, col]);
 
   if (sel) {
     return (
@@ -720,106 +734,122 @@ export default function SuccesScreen({
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ height: 62, flexShrink: 0 }} />
-
       {/* En-tête */}
-      <div style={{ flexShrink: 0, padding: '2px 16px 8px' }}>
-        <div style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 8, color: theme.accent, lineHeight: 1.6 }}>
-          SUCCÈS
-        </div>
+      <div style={{ flexShrink: 0, padding: 'max(14px, env(safe-area-inset-top)) 16px 8px' }}>
+        <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>
+          Succès &amp; Badges
+        </h1>
 
         {/* Mode Selector */}
-        <div style={{ display: 'flex', background: 'rgba(255,255,255,.07)', borderRadius: 10, padding: 3, marginTop: 8, marginBottom: 8 }}>
+        <div
+          role="group"
+          aria-label="Mode d'affichage des succès"
+          style={{ display: 'flex', background: 'var(--surface-2, rgba(255,255,255,.07))', borderRadius: 10, padding: 3, marginTop: 10, marginBottom: 8 }}
+        >
           {[
             { id: 'national', l: 'National' },
             { id: 'regional', l: 'Régional' }
-          ].map(m => (
-            <button
-              key={m.id}
-              onClick={() => setDexMode(m.id)}
-              style={{
-                flex: 1,
-                padding: '7px 0',
-                borderRadius: 7,
-                border: 'none',
-                background: dexMode === m.id ? theme.accent : 'transparent',
-                color: dexMode === m.id ? '#fff' : 'rgba(255,255,255,.38)',
-                cursor: 'pointer',
-                fontSize: 12,
-                fontWeight: 600,
-                fontFamily: 'inherit',
-                transition: 'all 0.2s'
-              }}
-            >
-              {m.l}
-            </button>
-          ))}
+          ].map(m => {
+            const active = dexMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setDexMode(m.id)}
+                style={{
+                  flex: 1,
+                  padding: '8px 0',
+                  minHeight: 36,
+                  borderRadius: 7,
+                  border: 'none',
+                  background: active ? theme.accent : 'transparent',
+                  color: active ? (theme.accentFg || '#0a0a0f') : 'var(--text-secondary, rgba(255,255,255,.72))',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  transition: 'background 0.15s, color 0.15s'
+                }}
+              >
+                {m.l}
+              </button>
+            );
+          })}
         </div>
 
         {/* Compteurs de progression */}
-        <div style={{ display: 'flex', gap: 16, alignItems: 'baseline', marginTop: 4, marginBottom: 4 }}>
+        <div style={{ display: 'flex', gap: 16, alignItems: 'baseline', marginTop: 4, marginBottom: 4, fontVariantNumeric: 'tabular-nums' }}>
           {totalBadges > 0 && (
-            <div style={{ fontSize: 20, fontWeight: 700, color: '#fff', letterSpacing: -.5, lineHeight: 1.1 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', lineHeight: 1.2 }}>
               Badges{' '}
-              <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 13, color: theme.accent }}>
-                {unlockedBadges}
-              </span>
-              <span style={{ color: 'rgba(255,255,255,.28)', fontSize: 13 }}>/{totalBadges}</span>
+              <span style={{ color: theme.accent }}>{unlockedBadges}</span>
+              <span style={{ color: 'var(--text-muted, rgba(255,255,255,.58))', fontSize: 13, fontWeight: 500 }}>/{totalBadges}</span>
             </div>
           )}
           {totalAchs > 0 && (
-            <div style={{ fontSize: 20, fontWeight: 700, color: '#fff', letterSpacing: -.5, lineHeight: 1.1 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', lineHeight: 1.2 }}>
               Succès{' '}
-              <span style={{ fontFamily: "'Press Start 2P', monospace", fontSize: 13, color: theme.accent }}>
-                {unlockedAchs}
-              </span>
-              <span style={{ color: 'rgba(255,255,255,.28)', fontSize: 13 }}>/{totalAchs}</span>
+              <span style={{ color: theme.accent }}>{unlockedAchs}</span>
+              <span style={{ color: 'var(--text-muted, rgba(255,255,255,.58))', fontSize: 13, fontWeight: 500 }}>/{totalAchs}</span>
             </div>
           )}
         </div>
 
         {/* Onglets région (Régional uniquement) */}
         {dexMode === 'regional' && (
-          <div style={{ display: 'flex', gap: 6, marginTop: 10, overflowX: 'auto', paddingBottom: 2 }}>
-            {ALL_TABS.map(t => (
-              <button
-                key={t.id}
-                onClick={() => setRTab(t.id)}
-                style={{
-                  padding: '5px 13px', borderRadius: 20, flexShrink: 0,
-                  border: rTab === t.id ? `1px solid ${theme.accent}` : '1px solid rgba(255,255,255,.12)',
-                  background: rTab === t.id ? hexToRgba(theme.accent, 0.14) : 'transparent',
-                  color: rTab === t.id ? theme.accent : 'rgba(255,255,255,.42)',
-                  cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: 'inherit',
-                  transition: 'all 0.15s'
-                }}
-              >
-                {t.l}
-              </button>
-            ))}
+          <div style={{ display: 'flex', gap: 6, marginTop: 8, overflowX: 'auto', paddingBottom: 2 }}>
+            {ALL_TABS.map(t => {
+              const active = rTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setRTab(t.id)}
+                  style={{
+                    padding: '7px 14px',
+                    minHeight: 34,
+                    borderRadius: 20,
+                    flexShrink: 0,
+                    border: active ? `1px solid ${theme.accent}` : '1px solid rgba(255,255,255,.14)',
+                    background: active ? hexToRgba(theme.accent, 0.16) : 'transparent',
+                    color: active ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.72))',
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    fontFamily: 'inherit'
+                  }}
+                >
+                  {t.l}
+                </button>
+              );
+            })}
           </div>
         )}
 
         {/* Filtres de catégorie */}
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginTop: 10, marginBottom: 2 }}>
+        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginTop: 8, marginBottom: 2 }}>
           {CATEGORY_FILTERS.map(f => {
             const active = catFilter === f.k;
             return (
               <button
                 key={f.k}
+                type="button"
+                aria-pressed={active}
                 onClick={() => setCatFilter(f.k)}
                 style={{
-                  padding: '5px 12px',
+                  padding: '7px 13px',
+                  minHeight: 34,
                   borderRadius: 20,
                   flexShrink: 0,
-                  border: active ? `1px solid ${f.c}` : '1px solid rgba(255,255,255,.12)',
-                  background: active ? hexToRgba(f.c.startsWith('#') ? f.c : '#888888', 0.14) : 'transparent',
-                  color: active ? f.c : 'rgba(255,255,255,.42)',
+                  border: active ? `1px solid ${f.c}` : '1px solid rgba(255,255,255,.14)',
+                  background: active ? hexToRgba(f.c.startsWith('#') ? f.c : '#888888', 0.18) : 'transparent',
+                  color: active ? '#fff' : 'var(--text-secondary, rgba(255,255,255,.72))',
                   cursor: 'pointer',
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: 600,
-                  fontFamily: 'inherit',
-                  transition: 'all 0.15s'
+                  fontFamily: 'inherit'
                 }}
               >
                 {f.l}
@@ -831,20 +861,24 @@ export default function SuccesScreen({
 
       {/* Contenu */}
       <div style={{
-        flex: '1 1 0%', overflowY: 'auto',
+        flex: '1 1 0%',
+        overflowY: 'auto',
         WebkitOverflowScrolling: 'touch',
-        padding: '8px 14px 16px'
+        padding: '8px 14px 20px'
       }}>
         {filteredBadges.length > 0 && (
-          <div style={{ marginBottom: 16 }}>
-            <div style={{
-              color: theme.accent, fontWeight: 700,
-              letterSpacing: 1, textTransform: 'uppercase', marginBottom: 12,
-              fontFamily: "'Press Start 2P', monospace", fontSize: 8
+          <section style={{ marginBottom: 16 }}>
+            <h2 style={{
+              color: 'var(--text-muted, rgba(255,255,255,.6))',
+              fontWeight: 700,
+              letterSpacing: 0.8,
+              textTransform: 'uppercase',
+              marginBottom: 10,
+              fontSize: 11
             }}>
-              Badges
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+              Badges ({unlockedBadges}/{totalBadges})
+            </h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
               {filteredBadges.map(badge => (
                 <BadgeGridCard
                   key={badge.id}
@@ -854,44 +888,64 @@ export default function SuccesScreen({
                 />
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {filteredAchievements.length > 0 && (
-          <div>
-            <div style={{
-              color: theme.accent, fontWeight: 700,
-              letterSpacing: 1, textTransform: 'uppercase', marginBottom: 12,
-              fontFamily: "'Press Start 2P', monospace", fontSize: 8,
-              marginTop: filteredBadges.length > 0 ? 20 : 0
+          <section>
+            <h2 style={{
+              color: 'var(--text-muted, rgba(255,255,255,.6))',
+              fontWeight: 700,
+              letterSpacing: 0.8,
+              textTransform: 'uppercase',
+              marginBottom: 10,
+              fontSize: 11,
+              marginTop: filteredBadges.length > 0 ? 18 : 0
             }}>
-              Succès
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+              Succès ({unlockedAchs}/{totalAchs})
+            </h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
               {filteredAchievements.map(ach => (
                 <AchievementGridCard
                   key={ach.id}
                   ach={ach}
                   col={col}
-                  theme={theme}
                 />
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {filteredBadges.length === 0 && filteredAchievements.length === 0 && (
           <div style={{
             textAlign: 'center',
-            color: 'rgba(255,255,255,.22)', padding: '40px 0',
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: 9, lineHeight: 2.5
+            color: 'var(--text-muted, rgba(255,255,255,.6))',
+            padding: '44px 16px',
+            fontSize: 14
           }}>
-            Aucun résultat
+            <div style={{ marginBottom: 12 }}>Aucun badge ou succès dans cette catégorie.</div>
+            {catFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setCatFilter('all')}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 10,
+                  border: `1px solid ${theme.accent}`,
+                  background: hexToRgba(theme.accent, 0.16),
+                  color: '#fff',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit'
+                }}
+              >
+                Afficher toutes les catégories
+              </button>
+            )}
           </div>
         )}
       </div>
     </div>
   );
 }
-
