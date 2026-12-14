@@ -1,6 +1,14 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '3.0.3',
+    date: '2026-12-14',
+    title: 'Ajustement Haut de Page PWA iOS',
+    items: [
+      '🔝 Abaissement de l\'en-tête (+20px sous `safe-area-inset-top`) et fond uni `var(--bg)` sans bordure ni décalage noir pour éliminer l\'effet de fondu sous la Dynamic Island (iPhone 17)',
+    ],
+  },
+  {
     version: '3.0.2',
     date: '2026-12-14',
     title: 'Correctif Plein Écran & Safe-Areas iPhone PWA',

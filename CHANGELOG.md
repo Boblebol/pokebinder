@@ -4,6 +4,12 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [3.0.3] - 2026-12-14
+
+### Corrigé
+
+- **En-tête PWA iOS (iPhone 17 / Dynamic Island)** : suppression du bandeau `#000000` avec bordure (remplacé par un fond `var(--bg)` uni sans rupture visuelle) et ajout de `+20px` de dégagement sous `env(safe-area-inset-top)` en mode PWA mobile (`display-mode: standalone` + `pointer: coarse`) pour descendre les en-têtes et toasts sous le dégradé système iOS.
+
 ## [3.0.2] - 2026-12-14
 
 ### Corrigé
