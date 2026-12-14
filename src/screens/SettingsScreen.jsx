@@ -635,11 +635,86 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
             fontSize: 14,
             fontWeight: 700,
             fontFamily: 'inherit',
-            marginBottom: 24
+            marginBottom: 18
           }}
         >
           ⚠️ Réinitialiser l&apos;application
         </button>
+
+        {/* Crédits & À propos */}
+        <section
+          aria-label="Crédits et liens du créateur"
+          style={{
+            background: 'var(--surface-1, rgba(255,255,255,.05))',
+            borderRadius: 12,
+            border: '1px solid var(--border-subtle, rgba(255,255,255,.11))',
+            padding: '14px',
+            marginBottom: 24
+          }}
+        >
+          <h2 style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 }}>
+            Crédits &amp; À propos
+          </h2>
+
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#fff', lineHeight: 1.3 }}>
+              Créé par{' '}
+              <a
+                href="https://alexandre-enouf.fr/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: theme.accent, textDecoration: 'none' }}
+              >
+                Alexandre Enouf
+              </a>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary, rgba(255,255,255,.76))', marginTop: 3, lineHeight: 1.45 }}>
+              Développeur produit &amp; Builder IA · Paris, France
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+            {[
+              { label: '🌐 Portfolio', href: 'https://alexandre-enouf.fr/' },
+              { label: '⚡ Lab & Projets', href: 'https://alexandre-enouf.fr/#lab' },
+              { label: '📖 Blog', href: 'https://alexandre-enouf.fr/blog/' },
+              { label: '📦 Dépôt GitHub', href: 'https://github.com/Boblebol/pokebinder' },
+              { label: 'GitHub', href: 'https://github.com/Boblebol' },
+              { label: 'LinkedIn', href: 'https://www.linkedin.com/in/alexandreenouf-47834990' },
+              { label: '✉️ Contact', href: 'mailto:alexandre.enouf@gmail.com' }
+            ].map((item) => {
+              const isExternal = item.href.startsWith('http');
+              return (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  target={isExternal ? '_blank' : undefined}
+                  rel={isExternal ? 'noopener noreferrer' : undefined}
+                  className="interactive-card"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    padding: '7px 11px',
+                    minHeight: 34,
+                    borderRadius: 9,
+                    background: 'var(--surface-2, rgba(255,255,255,.08))',
+                    border: '1px solid var(--border-subtle, rgba(255,255,255,.12))',
+                    color: '#fff',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    textDecoration: 'none'
+                  }}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+          </div>
+
+          <p style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', lineHeight: 1.5 }}>
+            Projet open-source (licence MIT). Pokémon et ses marques associées appartiennent à Nintendo, Game Freak et The Pokémon Company.
+          </p>
+        </section>
       </div>
 
       {/* Accessible in-app Reset Confirmation Dialog */}
