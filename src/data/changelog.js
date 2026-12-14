@@ -1,6 +1,21 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '3.0.0',
+    date: '2026-12-14',
+    title: 'Refonte Performance, Accessibilité, PWA & Crédits',
+    items: [
+      '🏆 Correction de l\'onglet Global (38 succès enfin visibles) et rattachement des badges Alola (Kahuna/Capitaine) et paliers Pokédex',
+      '⚡ Bundle initial réduit de 65 % (lazy-loading des écrans et données Pokédex) + grille ultra-fluide (memo, content-visibility)',
+      '📱 Layout fluide plein écran (suppression du faux cadre iPhone), zoom réactivé, safe-areas iOS et icônes SVG unifiées',
+      '♿ Accessibilité WCAG AA sur les 3 thèmes, contrastes renforcés, navigation clavier, Escape sur les modales et mode daltonien',
+      '📊 Nouveau Tableau de bord : anneau segmenté Rangé/En main, barres par région et pourcentages honnêtes',
+      '🔌 Mode hors-ligne PWA fiabilisé (précachage des assets + cache des 4 CDN d\'images) et validation stricte de l\'import JSON',
+      '🎯 Guide d\'accueil corrigé (spotlight propre sans double assombrissement) et file d\'attente pour les notifications de déblocage',
+      '👤 Ajout de la section Crédits & À propos dans Config (portfolio, Lab, blog, GitHub)',
+    ],
+  },
+  {
     version: '2.2.0',
     date: '2026-07-13',
     title: 'Préparation Open Source & CI',
