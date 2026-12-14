@@ -125,7 +125,7 @@ const PkCard = React.memo(function PkCard({ p, status, onTap, onStatusCycle, isF
           whiteSpace: 'nowrap'
         }}
       >
-        <span aria-hidden="true" style={{ fontSize: 11 }}>{sc.icon}</span>
+        <span key={status || 'none'} aria-hidden="true" className="status-pop" style={{ fontSize: 11 }}>{sc.icon}</span>
         <span>{sc.label}</span>
       </button>
     </article>

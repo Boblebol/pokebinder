@@ -12,6 +12,7 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
   const [sel, setSel] = useState(null);
   const [dexMode, setDexMode] = useState('national');
   const [regionId, setRegionId] = useState(REGIONS[0].id);
+  const [isScrolled, setIsScrolled] = useState(false);
 
   const base = useMemo(() => {
     if (dexMode === 'regional') {
@@ -75,8 +76,8 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
 
   return (
     <div style={{ position: 'absolute', inset: 0, height: '100%', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      {/* Header compact sans spacer 62px */}
-      <div style={{ flexShrink: 0, padding: '14px 14px 6px' }}>
+      {/* Header compact avec bordure translucide iOS au scroll */}
+      <div className={`ios-header${isScrolled ? ' is-scrolled' : ''}`} style={{ flexShrink: 0, padding: '14px 14px 8px', zIndex: 2 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
             <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>
@@ -105,12 +106,35 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
           </div>
         </div>
 
-        {/* Mode Selector */}
+        {/* iOS Sliding Segmented Control */}
         <div
           role="group"
           aria-label="Mode du Pokédex"
-          style={{ display: 'flex', background: 'var(--surface-2, rgba(255,255,255,.08))', borderRadius: 10, padding: 3, marginBottom: 8 }}
+          style={{
+            position: 'relative',
+            display: 'flex',
+            background: 'var(--surface-2, rgba(255,255,255,.08))',
+            borderRadius: 10,
+            padding: 3,
+            marginBottom: 8
+          }}
         >
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              top: 3,
+              bottom: 3,
+              left: 3,
+              width: 'calc(50% - 3px)',
+              borderRadius: 7,
+              background: theme.accent,
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+              transform: dexMode === 'regional' ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)',
+              transition: 'transform 240ms var(--ease-ios)',
+              pointerEvents: 'none'
+            }}
+          />
           {[
             { id: 'national', l: 'National' },
             { id: 'regional', l: 'Régional' }
@@ -123,18 +147,20 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
                 aria-pressed={active}
                 onClick={() => setDexMode(m.id)}
                 style={{
+                  position: 'relative',
+                  zIndex: 1,
                   flex: 1,
                   padding: '7px 0',
                   minHeight: 34,
                   borderRadius: 7,
                   border: 'none',
-                  background: active ? theme.accent : 'transparent',
+                  background: 'transparent',
                   color: active ? (theme.accentFg || '#0a0a0f') : 'var(--text-secondary, rgba(255,255,255,.76))',
                   cursor: 'pointer',
                   fontSize: 13,
                   fontWeight: 700,
                   fontFamily: 'inherit',
-                  transition: 'background 0.15s, color 0.15s'
+                  transition: 'color 200ms var(--ease-out)'
                 }}
               >
                 {m.l}
@@ -273,12 +299,18 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
       </div>
 
       {/* Scroll Container */}
-      <div style={{
-        flex: '1 1 0%',
-        overflowY: 'auto',
-        WebkitOverflowScrolling: 'touch',
-        padding: '6px 14px 16px'
-      }}>
+      <div
+        className="scroll-region"
+        onScroll={(e) => {
+          const next = e.currentTarget.scrollTop > 4;
+          if (next !== isScrolled) setIsScrolled(next);
+        }}
+        style={{
+          flex: '1 1 0%',
+          overflowY: 'auto',
+          padding: '6px 14px 16px'
+        }}
+      >
         <div
           data-tour="pokedex-grid"
           style={{

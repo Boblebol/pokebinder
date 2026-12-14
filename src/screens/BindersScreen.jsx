@@ -6,6 +6,7 @@ import { hexToRgba } from '../utils/color.js';
 export default function BindersScreen({ col, setCol, bcfg, theme, getLoc }) {
   const [ai, setAi] = useState(0);
   const [toastMsg, setToastMsg] = useState(null);
+  const [isScrolled, setIsScrolled] = useState(false);
   const toastTimerRef = useRef(null);
   const cfg = bcfg || BCFG;
   const rt = REGIONS[ai] || REGIONS[0];
@@ -71,13 +72,13 @@ export default function BindersScreen({ col, setCol, bcfg, theme, getLoc }) {
     toastTimerRef.current = setTimeout(() => setToastMsg(null), 1800);
   };
 
-  const rPct = stats.total ? (stats.ranged / stats.total) * 100 : 0;
-  const mPct = stats.total ? (stats.inHand / stats.total) * 100 : 0;
+  const rRatio = stats.total ? stats.ranged / stats.total : 0;
+  const ownedRatio = stats.total ? (stats.ranged + stats.inHand) / stats.total : 0;
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Header */}
-      <div style={{ flexShrink: 0, padding: '14px 16px 8px' }}>
+      <div className={`ios-header${isScrolled ? ' is-scrolled' : ''}`} style={{ flexShrink: 0, padding: '14px 16px 8px', zIndex: 2 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>
             Classeur {String.fromCharCode(65 + rt.ci)} · {rt.name}
@@ -87,13 +88,29 @@ export default function BindersScreen({ col, setCol, bcfg, theme, getLoc }) {
           </span>
         </div>
 
-        {/* Mini stacked progress bar */}
+        {/* Mini stacked progress bar (GPU scaleX, zero layout thrash) */}
         <div
           aria-label={`${stats.ranged} rangés, ${stats.inHand} en main sur ${stats.total}`}
-          style={{ height: 5, background: 'rgba(255,255,255,.10)', borderRadius: 3, overflow: 'hidden', display: 'flex', marginTop: 8 }}
+          style={{ position: 'relative', height: 5, background: 'rgba(255,255,255,.10)', borderRadius: 3, overflow: 'hidden', marginTop: 8 }}
         >
-          {rPct > 0 && <div style={{ width: `${rPct}%`, height: '100%', background: '#22c55e', transition: 'width 0.25s' }} />}
-          {mPct > 0 && <div style={{ width: `${mPct}%`, height: '100%', background: '#f59e0b', transition: 'width 0.25s' }} />}
+          <div
+            className="gpu-bar"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: '#f59e0b',
+              transform: `scaleX(${ownedRatio})`
+            }}
+          />
+          <div
+            className="gpu-bar"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: '#22c55e',
+              transform: `scaleX(${rRatio})`
+            }}
+          />
         </div>
 
         {/* Region tabs */}
@@ -145,7 +162,14 @@ export default function BindersScreen({ col, setCol, bcfg, theme, getLoc }) {
       </div>
 
       {/* Pages list */}
-      <div style={{ flex: 1, overflow: 'auto', padding: '6px 14px 28px' }}>
+      <div
+        className="scroll-region"
+        onScroll={(e) => {
+          const next = e.currentTarget.scrollTop > 4;
+          if (next !== isScrolled) setIsScrolled(next);
+        }}
+        style={{ flex: 1, overflow: 'auto', padding: '6px 14px 28px' }}
+      >
         {pages.map((pg, pageIdx) => {
           const pageFilled = [...pg.R, ...pg.V].filter(c => c && c.status).length;
           const pageSlots = [...pg.R, ...pg.V].filter(Boolean).length;
