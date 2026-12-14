@@ -56,12 +56,22 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
+
+  /* Emil Kowalski / iOS motion curves */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
@@ -82,6 +92,22 @@ html, body {
 * {
   scrollbar-width: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Native touch ergonomics: eliminate 300ms delay and long-press text selection on controls */
+button,
+a,
+[role="button"],
+.interactive-card {
+  touch-action: manipulation;
+}
+
+button,
+[role="button"],
+nav {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 input::placeholder {
@@ -143,11 +169,6 @@ input[type=range] {
     height: 100vh;
     height: 100lvh;
   }
-  button,
-  nav {
-    -webkit-user-select: none;
-    user-select: none;
-  }
 }
 
 /* Extra top clearance on mobile standalone PWA to stay below iOS status-bar / Dynamic Island fade */
@@ -169,12 +190,205 @@ input[type=range] {
   }
 }
 
+/* Inner scrollable containers keep native rubber-band without chaining to body */
+.scroll-region {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Instant tactile press feedback (Emil Kowalski: 100-160ms ease-out, scale 0.97) */
 .interactive-card {
-  transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+  transition: transform 130ms var(--ease-out), border-color 150ms ease, background-color 150ms ease;
 }
 
 .interactive-card:active {
   transform: scale(0.97);
+}
+
+/* Gate hover elevation behind fine pointer capability — zero sticky hover on iPhone */
+@media (hover: hover) and (pointer: fine) {
+  .interactive-card:hover {
+    border-color: var(--border-strong);
+  }
+}
+
+/* iOS Translucent TabBar (UIVisualEffectView material) */
+.ios-tabbar {
+  background: color-mix(in srgb, var(--bg-elevated) 82%, transparent);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-top: 0.5px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Scroll-aware translucent header edge (appears when list scrolls underneath) */
+.ios-header {
+  border-bottom: 0.5px solid transparent;
+  transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out);
+}
+
+.ios-header.is-scrolled {
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom-color: rgba(255, 255, 255, 0.11);
+}
+
+/* iOS UISwitch (GPU transform + subtle thumb stretch on press) */
+.ios-switch {
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background-color 220ms var(--ease-ios);
+}
+
+.ios-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), 0 0.5px 1px rgba(0, 0, 0, 0.2);
+  transform: translate3d(0, 0, 0);
+  transition: transform 240ms var(--ease-ios), width 140ms var(--ease-out);
+}
+
+.ios-switch[aria-checked="true"] .ios-switch-thumb {
+  transform: translate3d(20px, 0, 0);
+}
+
+.ios-switch:active .ios-switch-thumb {
+  width: 28px;
+}
+
+.ios-switch[aria-checked="true"]:active .ios-switch-thumb {
+  transform: translate3d(16px, 0, 0);
+}
+
+/* NavigationStack push overlay (enter 320ms, exit 210ms — iOS curve) */
+.ios-push-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.42);
+  z-index: 19;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms var(--ease-out);
+}
+
+.ios-push-backdrop[data-phase="entered"] {
+  opacity: 1;
+}
+
+.ios-push-backdrop[data-phase="exiting"] {
+  opacity: 0;
+  transition-duration: 200ms;
+}
+
+.ios-push-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  transform: translate3d(100%, 0, 0);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.5);
+  transition: transform 320ms var(--ease-ios);
+  will-change: transform;
+}
+
+.ios-push-screen[data-phase="entered"] {
+  transform: translate3d(0, 0, 0);
+}
+
+.ios-push-screen[data-phase="exiting"] {
+  transform: translate3d(100%, 0, 0);
+  transition-duration: 210ms;
+}
+
+/* iOS Bottom Sheet (Vaul style) */
+.ios-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 260ms var(--ease-out);
+}
+
+.ios-sheet-backdrop[data-phase="entered"] {
+  opacity: 1;
+}
+
+.ios-sheet-backdrop[data-phase="exiting"] {
+  opacity: 0;
+  transition-duration: 190ms;
+}
+
+.ios-sheet-panel {
+  width: 100%;
+  max-width: 520px;
+  border-radius: 22px 22px 0 0;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 340ms var(--ease-ios);
+  touch-action: pan-x;
+  will-change: transform;
+}
+
+.ios-sheet-panel[data-phase="entered"] {
+  transform: translate3d(0, 0, 0);
+}
+
+.ios-sheet-panel[data-phase="exiting"] {
+  transform: translate3d(0, 100%, 0);
+  transition-duration: 210ms;
+}
+
+/* Sonner / Dynamic Island Toast */
+.ios-toast {
+  transform: translate3d(0, -18px, 0) scale(0.96);
+  opacity: 0;
+  transition: transform 280ms var(--ease-ios), opacity 220ms var(--ease-out);
+  touch-action: pan-x;
+  will-change: transform, opacity;
+}
+
+.ios-toast[data-phase="entered"] {
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+}
+
+.ios-toast[data-phase="exiting"] {
+  transform: translate3d(0, -24px, 0) scale(0.96);
+  opacity: 0;
+  transition-duration: 180ms;
+}
+
+/* Micro-pop feedback for tab icons & status icons */
+.icon-pop {
+  animation: iconPop 220ms var(--ease-spring);
+}
+
+.status-pop {
+  display: inline-block;
+  animation: statusPop 200ms var(--ease-spring);
+}
+
+/* GPU-scaled progress bars (no layout width thrash) */
+.gpu-bar {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transition: transform 300ms var(--ease-ios), background-color 220ms ease;
 }
 
 .pk-card-item {
@@ -210,29 +424,23 @@ input[type=range] {
   100% { background-position: -200% 0; }
 }
 
-@keyframes slideIn {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
+@keyframes iconPop {
+  0% { transform: scale(0.84); }
+  100% { transform: scale(1); }
+}
+
+@keyframes statusPop {
+  0% { transform: scale(0.78); opacity: 0.6; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 @keyframes updateBannerSlideUp {
   from {
-    transform: translateY(24px);
+    transform: translate3d(0, 20px, 0) scale(0.97);
     opacity: 0;
   }
   to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-@keyframes toastSlideDown {
-  from {
-    transform: translateY(-32px) scale(0.96);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
     opacity: 1;
   }
 }
@@ -240,11 +448,11 @@ input[type=range] {
 @keyframes tourBubbleEnter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.98);
+    transform: translate3d(0, 8px, 0) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -257,11 +465,56 @@ input[type=range] {
   }
 }
 
+/* Apple HIG & Emil Kowalski reduced-transparency support */
+@media (prefers-reduced-transparency: reduce) {
+  .ios-tabbar {
+    background: var(--bg-elevated);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .ios-header.is-scrolled {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .ios-sheet-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(0, 0, 0, 0.78);
+  }
+}
+
+/* Reduced motion: replace spatial slides/bounces with gentle opacity crossfade, keep state color feedback */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  .ios-push-screen,
+  .ios-sheet-panel,
+  .ios-toast {
+    transform: none !important;
+    transition: opacity 150ms ease !important;
+  }
+  .ios-push-screen[data-phase="entering"],
+  .ios-push-screen[data-phase="exiting"],
+  .ios-sheet-panel[data-phase="entering"],
+  .ios-sheet-panel[data-phase="exiting"],
+  .ios-toast[data-phase="entering"],
+  .ios-toast[data-phase="exiting"] {
+    opacity: 0;
+  }
+  .ios-push-screen[data-phase="entered"],
+  .ios-sheet-panel[data-phase="entered"],
+  .ios-toast[data-phase="entered"] {
+    opacity: 1;
+  }
+  .interactive-card:active {
+    transform: none;
+  }
+  .icon-pop,
+  .status-pop,
+  .skeleton-pulse {
+    animation: none !important;
+  }
+  .gpu-bar,
+  .ios-switch-thumb {
+    transition-duration: 120ms !important;
   }
 }
