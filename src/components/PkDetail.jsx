@@ -14,6 +14,7 @@ import {
   getTypeEffectiveness
 } from '../data/index.js';
 import { hexToRgba } from '../utils/color.js';
+import { useSwipeDismiss } from '../hooks/useSwipeDismiss.js';
 
 // Cache module-level pour ne charger les gros datasets (PDEX 816 Ko, FORMS 49 Ko, DETAILS 26 Ko) qu'une seule fois à la demande
 let heavyDataPromise = null;
@@ -69,10 +70,17 @@ function getFormDescription(p, form) {
 
 const STAT_LABELS = ['PV', 'Attaque', 'Défense', 'Atk. Sp.', 'Déf. Sp.', 'Vitesse'];
 
-export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigate, theme, getLoc }) {
+export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigate, theme, getLoc, phase = 'entered' }) {
   const [selectedForm, setSelectedForm] = useState(null);
   const [extraData, setExtraData] = useState(heavyDataCache);
   const backBtnRef = useRef(null);
+  const backdropRef = useRef(null);
+  const { targetRef, handlers } = useSwipeDismiss({
+    direction: 'right',
+    edgeZone: 36,
+    onDismiss: onBack,
+    backdropRef
+  });
 
   useEffect(() => {
     let active = true;
@@ -155,21 +163,28 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
   );
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Fiche de ${currentName}`}
-      style={{
-        position: 'absolute',
-        inset: 0,
-        overflow: 'hidden',
-        animation: 'slideIn .24s ease',
-        background: theme.bg,
-        zIndex: 20,
-        display: 'flex',
-        flexDirection: 'column'
-      }}
-    >
+    <>
+      <div
+        ref={backdropRef}
+        aria-hidden="true"
+        className="ios-push-backdrop"
+        data-phase={phase}
+      />
+      <div
+        ref={targetRef}
+        {...handlers}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Fiche de ${currentName}`}
+        className="ios-push-screen"
+        data-phase={phase}
+        style={{
+          overflow: 'hidden',
+          background: theme.bg,
+          display: 'flex',
+          flexDirection: 'column'
+        }}
+      >
       {/* Top action bar (seamless with status bar, no inverted gradient seam) */}
       <div style={{
         display: 'flex',
@@ -185,6 +200,7 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
           ref={backBtnRef}
           type="button"
           onClick={onBack}
+          className="interactive-card"
           style={{
             background: 'var(--surface-2, rgba(255,255,255,.1))',
             border: '1px solid var(--border-subtle, rgba(255,255,255,.16))',
@@ -204,6 +220,7 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
         <button
           type="button"
           onClick={cycleStatus}
+          className="interactive-card"
           style={{
             background: status ? hexToRgba(sc.color, 0.16) : 'var(--surface-2, rgba(255,255,255,.1))',
             border: `1px solid ${status ? hexToRgba(sc.color, 0.45) : 'var(--border-subtle, rgba(255,255,255,.16))'}`,
@@ -220,19 +237,21 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
             gap: 6
           }}
         >
-          <span aria-hidden="true">{sc.icon}</span>
+          <span key={status || 'none'} aria-hidden="true" className="status-pop">{sc.icon}</span>
           <span>{sc.label}</span>
         </button>
       </div>
 
       {/* Scrollable Body */}
-      <div style={{
-        flex: '1 1 0%',
-        overflowY: 'auto',
-        overflowX: 'hidden',
-        WebkitOverflowScrolling: 'touch',
-        paddingBottom: 'calc(24px + env(safe-area-inset-bottom))'
-      }}>
+      <div
+        className="scroll-region"
+        style={{
+          flex: '1 1 0%',
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          paddingBottom: 'calc(24px + env(safe-area-inset-bottom))'
+        }}
+      >
         <div style={{
           background: `radial-gradient(ellipse 75% 60% at 50% 36%, ${hexToRgba(currentTc, 0.2)}, transparent 75%)`,
           paddingTop: 8,
@@ -521,12 +540,14 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
                         borderRadius: 3,
                         overflow: 'hidden'
                       }}>
-                        <div style={{
-                          width: `${pct}%`,
-                          height: '100%',
-                          background: barColor,
-                          borderRadius: 3
-                        }} />
+                        <div
+                          className="gpu-bar"
+                          style={{
+                            background: barColor,
+                            borderRadius: 3,
+                            transform: `scaleX(${pct / 100})`
+                          }}
+                        />
                       </div>
                     </div>
                   );
@@ -695,6 +716,6 @@ export default function PkDetail({ p, status, col = {}, onBack, onSet, onNavigat
           )}
         </div>
       </div>
-    </div>
+    </>
   );
 }

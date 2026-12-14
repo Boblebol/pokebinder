@@ -4,12 +4,15 @@ import PkDetail from '../components/PkDetail.jsx';
 import { PLIST, REGIONS } from '../data/index.js';
 import { hexToRgba } from '../utils/color.js';
 import { normalizeSearchText } from '../utils/progression.js';
+import { usePresence } from '../hooks/usePresence.js';
 
 export default function PokedexScreen({ col, setCol, theme, getLoc }) {
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState('tous');
   const [sel, setSel] = useState(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const detailPresence = usePresence(detailOpen, 210);
   const [dexMode, setDexMode] = useState('national');
   const [regionId, setRegionId] = useState(REGIONS[0].id);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -56,6 +59,7 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
 
   const handleTap = useCallback((p) => {
     setSel(p);
+    setDetailOpen(true);
   }, []);
 
   const handleStatusCycle = useCallback((id, next) => {
@@ -364,16 +368,17 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
         )}
       </div>
 
-      {/* Detail Overlay */}
-      {sel && (
+      {/* Detail Overlay with iOS NavigationStack enter/exit & edge-swipe back */}
+      {detailPresence.mounted && sel && (
         <PkDetail
           key={sel.id}
           p={sel}
           status={col[sel.id]}
           col={col}
+          phase={detailPresence.phase}
           onBack={() => {
             const lastId = sel.id;
-            setSel(null);
+            setDetailOpen(false);
             setTimeout(() => {
               const el = document.getElementById(`pk-card-${lastId}`);
               if (el) {
@@ -382,7 +387,10 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
             }, 0);
           }}
           onSet={(s) => setCol(c => ({ ...c, [sel.id]: s }))}
-          onNavigate={(nextP) => setSel(nextP)}
+          onNavigate={(nextP) => {
+            setSel(nextP);
+            setDetailOpen(true);
+          }}
           theme={theme}
           getLoc={getLoc}
         />

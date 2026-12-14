@@ -3,6 +3,8 @@ import PkImg from '../components/PkImg.jsx';
 import { BADGES } from '../data/badges.js';
 import { ACHIEVEMENTS, PKM, STATS, TYPE_COLORS, STATUS_CONFIG } from '../data/index.js';
 import { hexToRgba } from '../utils/color.js';
+import { usePresence } from '../hooks/usePresence.js';
+import { useSwipeDismiss } from '../hooks/useSwipeDismiss.js';
 import { getBadgeImageUrl, getTrainerAvatarUrl, PROFESSOR_MAP, TRAINER_PLACEHOLDER, BADGE_PLACEHOLDER } from '../utils/assets.js';
 import { isBadgeUnlocked, getBadgeCategory, getAchievementCategory, getBadgeRegionKeys } from '../utils/progression.js';
 
@@ -42,9 +44,16 @@ function encUnlock(enc, col) {
 }
 
 // ── Vue détail badge ───────────────────────────────────────────────────────
-function BadgeDetail({ badge, col, theme, onBack }) {
+function BadgeDetail({ badge, col, theme, onBack, phase = 'entered' }) {
   const [encIdx, setEncIdx] = useState(0);
   const backBtnRef = useRef(null);
+  const backdropRef = useRef(null);
+  const { targetRef, handlers } = useSwipeDismiss({
+    direction: 'right',
+    edgeZone: 36,
+    onDismiss: onBack,
+    backdropRef
+  });
 
   useEffect(() => {
     backBtnRef.current?.focus();
@@ -66,19 +75,26 @@ function BadgeDetail({ badge, col, theme, onBack }) {
   const badgeImgUrl = badge.badgeName ? getBadgeImageUrl(badge.badgeName) : null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Détail du badge ${badge.name}`}
-      style={{
-        position: 'absolute',
-        inset: 0,
-        overflow: 'auto',
-        animation: 'slideIn .26s ease',
-        background: theme.bg,
-        zIndex: 20
-      }}
-    >
+    <>
+      <div
+        ref={backdropRef}
+        aria-hidden="true"
+        className="ios-push-backdrop"
+        data-phase={phase}
+      />
+      <div
+        ref={targetRef}
+        {...handlers}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Détail du badge ${badge.name}`}
+        className="ios-push-screen scroll-region"
+        data-phase={phase}
+        style={{
+          overflow: 'auto',
+          background: theme.bg
+        }}
+      >
       {/* Fond halo centré sans coupure en haut */}
       <div style={{
         background: `radial-gradient(ellipse 75% 42% at 50% 24%, ${hexToRgba(bc, 0.2)}, transparent 75%)`,
@@ -354,6 +370,7 @@ function BadgeDetail({ badge, col, theme, onBack }) {
         </div>
       </div>
     </div>
+    </>
   );
 }
 
@@ -623,6 +640,18 @@ function AchievementGridCard({ ach, col }) {
           </div>
         )}
       </div>
+
+      {/* Badge Detail Overlay with iOS NavigationStack & edge-swipe back */}
+      {badgePresence.mounted && sel && (
+        <BadgeDetail
+          key={sel.id}
+          badge={sel}
+          col={col}
+          theme={theme}
+          phase={badgePresence.phase}
+          onBack={() => setBadgeOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -641,6 +670,9 @@ export default function SuccesScreen({
   const [sel, setSel] = useState(() =>
     initialSelectedBadgeId ? (BADGES.find((b) => b.id === initialSelectedBadgeId) || null) : null
   );
+  const [badgeOpen, setBadgeOpen] = useState(() => Boolean(initialSelectedBadgeId));
+  const badgePresence = usePresence(badgeOpen, 210);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [dexMode, setDexMode] = useState(initialDexMode || 'regional');
   const [catFilter, setCatFilter] = useState(initialCatFilter || 'all');
   const [rTab, setRTab] = useState(initialRTab || 'kanto');
@@ -721,31 +753,44 @@ export default function SuccesScreen({
   const totalAchs = filteredAchievements.length;
   const unlockedAchs = useMemo(() => filteredAchievements.filter(a => a.check(col)).length, [filteredAchievements, col]);
 
-  if (sel) {
-    return (
-      <BadgeDetail
-        badge={sel}
-        col={col}
-        theme={theme}
-        onBack={() => setSel(null)}
-      />
-    );
-  }
-
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* En-tête */}
-      <div style={{ flexShrink: 0, padding: '14px 16px 8px' }}>
+      <div className={`ios-header${isScrolled ? ' is-scrolled' : ''}`} style={{ flexShrink: 0, padding: '14px 16px 8px', zIndex: 2 }}>
         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>
           Succès &amp; Badges
         </h1>
 
-        {/* Mode Selector */}
+        {/* iOS Sliding Segmented Control */}
         <div
           role="group"
           aria-label="Mode d'affichage des succès"
-          style={{ display: 'flex', background: 'var(--surface-2, rgba(255,255,255,.07))', borderRadius: 10, padding: 3, marginTop: 10, marginBottom: 8 }}
+          style={{
+            position: 'relative',
+            display: 'flex',
+            background: 'var(--surface-2, rgba(255,255,255,.07))',
+            borderRadius: 10,
+            padding: 3,
+            marginTop: 10,
+            marginBottom: 8
+          }}
         >
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              top: 3,
+              bottom: 3,
+              left: 3,
+              width: 'calc(50% - 3px)',
+              borderRadius: 7,
+              background: theme.accent,
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+              transform: dexMode === 'regional' ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)',
+              transition: 'transform 240ms var(--ease-ios)',
+              pointerEvents: 'none'
+            }}
+          />
           {[
             { id: 'national', l: 'National' },
             { id: 'regional', l: 'Régional' }
@@ -758,18 +803,20 @@ export default function SuccesScreen({
                 aria-pressed={active}
                 onClick={() => setDexMode(m.id)}
                 style={{
+                  position: 'relative',
+                  zIndex: 1,
                   flex: 1,
                   padding: '8px 0',
                   minHeight: 36,
                   borderRadius: 7,
                   border: 'none',
-                  background: active ? theme.accent : 'transparent',
+                  background: 'transparent',
                   color: active ? (theme.accentFg || '#0a0a0f') : 'var(--text-secondary, rgba(255,255,255,.72))',
                   cursor: 'pointer',
                   fontSize: 13,
                   fontWeight: 700,
                   fontFamily: 'inherit',
-                  transition: 'background 0.15s, color 0.15s'
+                  transition: 'color 200ms var(--ease-out)'
                 }}
               >
                 {m.l}
@@ -860,12 +907,18 @@ export default function SuccesScreen({
       </div>
 
       {/* Contenu */}
-      <div style={{
-        flex: '1 1 0%',
-        overflowY: 'auto',
-        WebkitOverflowScrolling: 'touch',
-        padding: '8px 14px 20px'
-      }}>
+      <div
+        className="scroll-region"
+        onScroll={(e) => {
+          const next = e.currentTarget.scrollTop > 4;
+          if (next !== isScrolled) setIsScrolled(next);
+        }}
+        style={{
+          flex: '1 1 0%',
+          overflowY: 'auto',
+          padding: '8px 14px 20px'
+        }}
+      >
         {filteredBadges.length > 0 && (
           <section style={{ marginBottom: 16 }}>
             <h2 style={{
@@ -884,7 +937,10 @@ export default function SuccesScreen({
                   key={badge.id}
                   badge={badge}
                   col={col}
-                  onClick={() => setSel(badge)}
+                  onClick={() => {
+                    setSel(badge);
+                    setBadgeOpen(true);
+                  }}
                 />
               ))}
             </div>
@@ -946,6 +1002,18 @@ export default function SuccesScreen({
           </div>
         )}
       </div>
+
+      {/* Badge Detail Overlay with iOS NavigationStack & edge-swipe back */}
+      {badgePresence.mounted && sel && (
+        <BadgeDetail
+          key={sel.id}
+          badge={sel}
+          col={col}
+          theme={theme}
+          phase={badgePresence.phase}
+          onBack={() => setBadgeOpen(false)}
+        />
+      )}
     </div>
   );
 }
