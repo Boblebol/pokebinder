@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T13:46:12.307Z",
+  "repo": {
+    "provider": "github",
+    "fullName": "Boblebol/pokebinder",
+    "description": "",
+    "primaryLanguage": "JavaScript",
+    "stars": 0,
+    "url": "https://github.com/Boblebol/pokebinder",
+    "latestRelease": "v4.0.1"
+  },
+  "site": {
+    "theme": {
+      "preset": "collector",
+      "mode": "dark"
+    },
+    "project": {
+      "name": "PokéClasseur",
+      "tagline": "Offline-first Pokémon card binder & National Pokédex PWA.",
+      "description": "Track all 1,025 Pokémon, physical binder slots, 152 badges, and 76 achievements with zero backend.",
+      "homepage": "https://harmonious-bunny-8dbee2.netlify.app",
+      "links": [
+        {
+          "label": "Live App",
+          "url": "https://harmonious-bunny-8dbee2.netlify.app"
+        },
+        {
+          "label": "Usage Guide",
+          "url": "https://github.com/Boblebol/pokebinder/blob/main/docs/USAGE.md"
+        }
+      ],
+      "highlights": [
+        "Offline-first PWA",
+        "Zero Backend",
+        "National Dex 1–1025"
+      ]
+    }
+  },
+  "nextSerial": 4,
+  "contributors": {
+    "github:10797812": {
+      "id": "github:10797812",
+      "login": "Boblebol",
+      "name": "Boblebol",
+      "bio": "Creator of PokéClasseur — National Dex 1–1025 tracker and physical binder planner.",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/10797812?v=4",
+      "profileUrl": "https://github.com/Boblebol",
+      "currentScore": 216,
+      "highestRarity": "prism",
+      "cards": [
+        {
+          "serial": 1,
+          "rarity": "common",
+          "stage": 0,
+          "evolvesFrom": null,
+          "hp": 50,
+          "type": "lightning",
+          "scoreAtUnlock": 1,
+          "attacks": [
+            {
+              "name": "Fast Lint",
+              "cost": 1,
+              "damage": 30,
+              "metric": ""
+            },
+            {
+              "name": "Bolt Bundle",
+              "cost": 2,
+              "damage": 60,
+              "metric": ""
+            }
+          ],
+          "statsSnapshot": {
+            "commits": 3,
+            "prsMerged": 0,
+            "issuesClosed": 0,
+            "additions": 1591,
+            "deletions": 240
+          },
+          "unlockedAt": "2026-12-15T13:46:12.307Z",
+          "releaseTag": "v4.0.1"
+        },
+        {
+          "serial": 2,
+          "rarity": "holo",
+          "stage": 1,
+          "evolvesFrom": "Boblebol (Common)",
+          "hp": 90,
+          "type": "lightning",
+          "scoreAtUnlock": 30,
+          "attacks": [
+            {
+              "name": "Live Reload",
+              "cost": 2,
+              "damage": 50,
+              "metric": ""
+            },
+            {
+              "name": "Bolt Bundle",
+              "cost": 2,
+              "damage": 90,
+              "metric": ""
+            }
+          ],
+          "statsSnapshot": {
+            "commits": 9,
+            "prsMerged": 0,
+            "issuesClosed": 0,
+            "additions": 4420,
+            "deletions": 666
+          },
+          "unlockedAt": "2026-12-15T13:46:12.307Z",
+          "releaseTag": "v4.0.1"
+        },
+        {
+          "serial": 3,
+          "rarity": "prism",
+          "stage": 2,
+          "evolvesFrom": "Boblebol (Holo)",
+          "hp": 160,
+          "type": "lightning",
+          "scoreAtUnlock": 216,
+          "attacks": [
+            {
+              "name": "Fast Lint",
+              "cost": 2,
+              "damage": 80,
+              "metric": ""
+            },
+            {
+              "name": "Turbo Surge",
+              "cost": 3,
+              "damage": 130,
+              "metric": ""
+            }
+          ],
+          "statsSnapshot": {
+            "commits": 65,
+            "prsMerged": 1,
+            "issuesClosed": 0,
+            "additions": 31826,
+            "deletions": 4796
+          },
+          "unlockedAt": "2026-12-15T13:46:12.307Z",
+          "releaseTag": "v4.0.1"
+        }
+      ]
+    }
+  }
+}

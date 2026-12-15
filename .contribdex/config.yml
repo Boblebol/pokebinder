@@ -1,0 +1,30 @@
+# ContribDex configuration — https://github.com/Boblebol/contribdex/blob/main/docs/USAGE.md
+theme:
+  preset: collector
+  mode: dark
+
+project:
+  name: PokéClasseur
+  tagline: Offline-first Pokémon card binder & National Pokédex PWA.
+  description: Track all 1,025 Pokémon, physical binder slots, 152 badges, and 76 achievements with zero backend.
+  homepage: https://harmonious-bunny-8dbee2.netlify.app
+  highlights:
+    - Offline-first PWA
+    - Zero Backend
+    - National Dex 1–1025
+  links:
+    - label: Live App
+      url: https://harmonious-bunny-8dbee2.netlify.app
+    - label: Usage Guide
+      url: https://github.com/Boblebol/pokebinder/blob/main/docs/USAGE.md
+
+defaultType: colorless
+types:
+  Boblebol: lightning
+languageTypes:
+  javascript: lightning
+  typescript: lightning
+  python: water
+  css: psychic
+descriptions:
+  Boblebol: "Creator of PokéClasseur — National Dex 1–1025 tracker and physical binder planner."
