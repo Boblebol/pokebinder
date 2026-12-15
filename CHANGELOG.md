@@ -4,6 +4,14 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [4.0.2] - 2026-12-15
+
+### Modifié
+
+- **Mise à jour des dépendances** : `react` `19.2.7`, `@types/react` `19.2.17`, `vite` `8.1.4`, `eslint` `10.7.0`, `eslint-plugin-react-refresh` `0.5.8`, `globals` `17.15.0`.
+- **CI & Gouvernance GitHub** : mise à jour des GitHub Actions épinglées par SHA vers `actions/checkout@v7.0.1` et `actions/setup-node@v7.2.0`, ajout de `CODEOWNERS`, du workflow `branch-guard.yml` et de la protection de `main` avec bypass Admin.
+- **Documentation & ContribDex** : refonte du `README.md`, ajout du guide complet `docs/USAGE.md` conforme à la norme **ASD-STE100**, et intégration de la carte contributeur **ContribDex** en mode Chibi uniquement.
+
 ## [4.0.1] - 2026-12-14
 
 ### Corrigé

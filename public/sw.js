@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pokeclasseur-cache-v4.0.1';
+const CACHE_NAME = 'pokeclasseur-cache-v4.0.2';
 const IMAGE_CACHE = 'pokeclasseur-images-v1';
 
 const STATIC_ASSETS = [

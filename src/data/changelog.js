@@ -1,6 +1,15 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '4.0.2',
+    date: '2026-12-15',
+    title: 'Maintenance, Dépendances & Documentation',
+    items: [
+      '📦 Mise à jour de la stack (React 19.2.7, Vite 8.1.4, ESLint 10.7, GitHub Actions v7)',
+      '🛡️ Sécurisation du dépôt (CODEOWNERS, Branch Guard, ContribDex Chibi) & guide d\'utilisation complet (ASD-STE100)',
+    ],
+  },
+  {
     version: '4.0.1',
     date: '2026-12-14',
     title: 'Correctif Fluidité Ouverture Fiches Pokémon',
