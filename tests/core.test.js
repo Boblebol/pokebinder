@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { hexToRgba } from '../src/utils/color.js';
 import { slotToLoc, computeSnap, sanitizeBinderConfig } from '../src/utils/binder.js';
 import { validateCollectionImport } from '../src/utils/storage.js';
@@ -104,4 +105,11 @@ test('formatCompletionPct avoids misleading 0% and 100% rounding', () => {
   assert.equal(formatCompletionPct(1, 1025), 1);
   assert.equal(formatCompletionPct(1020, 1025), 99);
   assert.equal(formatCompletionPct(1025, 1025), 100);
+});
+
+test('react and react-dom installed versions match strictly (prevents React #527 crash)', () => {
+  const require = createRequire(import.meta.url);
+  const reactVersion = require('react/package.json').version;
+  const reactDomVersion = require('react-dom/package.json').version;
+  assert.equal(reactVersion, reactDomVersion);
 });
