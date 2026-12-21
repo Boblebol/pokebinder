@@ -1,6 +1,15 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '4.0.3',
+    date: '2026-12-21',
+    title: 'Correctif Écran Noir au Démarrage (React 19.2.7)',
+    items: [
+      '🐛 Alignement de react-dom sur 19.2.7 (corrige le crash React #527 causant un écran noir au chargement)',
+      '🛡️ Garde-fou CI + groupement Dependabot pour empêcher toute désynchronisation future entre react et react-dom',
+    ],
+  },
+  {
     version: '4.0.2',
     date: '2026-12-15',
     title: 'Maintenance, Dépendances & Documentation',

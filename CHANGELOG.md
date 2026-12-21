@@ -4,6 +4,13 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [4.0.3] - 2026-12-21
+
+### Corrigé
+
+- **Écran noir au démarrage (React Error #527)** : alignement strict de `react-dom` sur `19.2.7` pour correspondre à `react` `19.2.7` (la PR Dependabot #5 avait mis à jour `react` sans `react-dom`).
+- **Garde-fous CI & Dependabot** : ajout d'un test unitaire vérifiant l'égalité exacte `react === react-dom` et groupement des paquets React dans `.github/dependabot.yml`.
+
 ## [4.0.2] - 2026-12-15
 
 ### Modifié
