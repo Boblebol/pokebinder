@@ -1,6 +1,14 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '4.1.0',
+    date: '2026-12-29',
+    title: 'Règle Légendaires dans les Classeurs',
+    items: [
+      '✨ Nouvelle option « Règle légendaires » sous la Règle famille dans Config : aligne automatiquement les duos et trios légendaires sur une même ligne (+0 page en 3×3, quatuors inclus en 4 colonnes)',
+    ],
+  },
+  {
     version: '4.0.3',
     date: '2026-12-21',
     title: 'Correctif Écran Noir au Démarrage (React 19.2.7)',

@@ -4,6 +4,12 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [4.1.0] - 2026-12-29
+
+### Ajouté
+
+- **Règle légendaires (`Config`)** : nouvelle option juste sous la **Règle famille** pour regrouper automatiquement les duos et trios légendaires consécutifs sur une même ligne (Oiseaux légendaires, Bêtes légendaires, Trio Météo, Gardiens des Lacs, Lames de la Justice, Trio Aura, Trio Couronne, Koraidon/Miraidon, ainsi que les quatuors Tokos & Trésors du Fléau en grille 4 colonnes) — zéro page supplémentaire en 3×3 et 100 % rétrocompatible (désactivée par défaut).
+
 ## [4.0.3] - 2026-12-21
 
 ### Corrigé
