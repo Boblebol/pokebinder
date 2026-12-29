@@ -4,6 +4,18 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [4.3.0] - 2026-12-29
+
+### Ajouté
+
+- **Pack Impression PDF A4 300 dpi (Cartes Lore & Feuilles de chapitres)** :
+  - Ajout dans `public/printables/` des **Feuilles de chapitres A4** (11 régions : jaquettes officielles, carte de région, plage Pokédex, starters & légendaires) et des **9 planches régionales 3×3** (181 cartes Lore 63×88 mm avec traits de coupe externes et repère d'emplacement exact pour combler les trous 3×3 Famille + Légendaires).
+  - Ajout des scripts de génération (`scripts/generate_printables.mjs` et `scripts/printables_lore.mjs`).
+  - **Téléchargement depuis la PWA** :
+    - Section dédiée **Pack Impression (PDF A4 · 300 dpi)** dans **Config** (`SettingsScreen`) juste sous les règles de classeur (Feuilles de chapitres + liste dépliable des 9 régions).
+    - Bouton contextuel **`🖨️ Lore PDF`** / **`🖨️ Chapitre`** directement dans l'en-tête de chaque région dans **Classeurs** (`BindersScreen`).
+- **PWA & Réseau** : bypass Service Worker sur `/printables/*` (évite de saturer le cache mobile avec les 38 Mo de PDFs) + headers de cache long Netlify dans `netlify.toml` + test d'intégrité vérifiant la présence des 10 PDFs.
+
 ## [4.2.0] - 2026-12-29
 
 ### Ajouté

@@ -1,6 +1,15 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '4.3.0',
+    date: '2026-12-29',
+    title: 'Pack Impression PDF (Cartes Lore & Chapitres)',
+    items: [
+      '🖨️ Télécharge les Feuilles de chapitres A4 (11 régions) et les 181 Cartes Lore 63×88 mm (9 régions, 300 dpi, traits de coupe externes) directement depuis Config ou l\'en-tête de chaque Classeur',
+      '⚡ Service Worker mis à jour pour exclure les PDFs lourds du cache hors-ligne PWA (zéro surcharge de stockage mobile)',
+    ],
+  },
+  {
     version: '4.2.0',
     date: '2026-12-29',
     title: 'Liste de Manquants Cardmarket (Wants)',
