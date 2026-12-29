@@ -73,7 +73,8 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
   const hasUnsavedChanges =
     localCfg.gridRows !== bcfg.gridRows ||
     localCfg.gridCols !== bcfg.gridCols ||
-    localCfg.familyRule !== bcfg.familyRule;
+    localCfg.familyRule !== bcfg.familyRule ||
+    Boolean(localCfg.legendaryRule) !== Boolean(bcfg.legendaryRule);
 
   const formatLastCheck = (isoString) => {
     if (!isoString) return 'Jamais';
@@ -286,6 +287,39 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
               ⚠️ Avec la règle famille, <strong>Kanto</strong> et <strong>Unys</strong> nécessitent <strong>11 pages</strong> de classeur (au lieu de 10) pour loger tous leurs Pokémon sans les couper.
             </div>
           )}
+
+          {/* Legendary grouping rule */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginTop: 14,
+            paddingTop: 14,
+            borderTop: '1px solid var(--border-subtle, rgba(255,255,255,.09))'
+          }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#fff', marginBottom: 3 }}>
+                Règle légendaires
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted, rgba(255,255,255,.62))', lineHeight: 1.45 }}>
+                Regrouper les duos et trios légendaires sur une même ligne.
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(localCfg.legendaryRule)}
+              aria-label="Activer la règle légendaires"
+              onClick={() => upd('legendaryRule', !localCfg.legendaryRule)}
+              className="ios-switch"
+              style={{
+                background: localCfg.legendaryRule ? '#22c55e' : 'rgba(255,255,255,.18)'
+              }}
+            >
+              <span aria-hidden="true" className="ios-switch-thumb" />
+            </button>
+          </div>
         </section>
 
         {/* Theme select */}

@@ -4,8 +4,52 @@ const DEFAULT_CFG = {
   gridRows: 3,
   gridCols: 3,
   pagesPerBinder: 11,
-  familyRule: true
+  familyRule: true,
+  legendaryRule: false
 };
+
+/**
+ * Duos, trios et quatuors légendaires consécutifs dans l'ordre du Pokédex National.
+ * Les quatuors (4 Tokos, 4 Trésors du Fléau) s'alignent sur 1 ligne dès que gridCols >= 4.
+ */
+export const LEGENDARY_GROUPS = [
+  // Kanto
+  [144, 145, 146], // Oiseaux légendaires
+  [150, 151],      // Mewtwo & Mew
+  // Johto
+  [243, 244, 245], // Bêtes légendaires
+  [249, 250],      // Lugia & Ho-Oh
+  // Hoenn
+  [377, 378, 379], // Titans légendaires
+  [380, 381],      // Duo Éon (Latias & Latios)
+  [382, 383, 384], // Trio Météo
+  // Sinnoh
+  [480, 481, 482], // Gardiens des Lacs
+  [483, 484],      // Dialga & Palkia
+  // Unys
+  [638, 639, 640], // Lames de la Justice
+  [641, 642],      // Boréas & Fulguris
+  [643, 644],      // Reshiram & Zekrom
+  // Kalos
+  [716, 717, 718], // Trio Aura
+  // Alola
+  [785, 786, 787, 788], // Gardiens d'Alola (Tokos)
+  // Galar
+  [888, 889, 890], // Zacian, Zamazenta & Éthernatos
+  [894, 895],      // Regieleki & Regidrago
+  [896, 897, 898], // Blizzeval, Spectreval & Sylveroy
+  // Paldea
+  [1001, 1002, 1003, 1004], // Trésors du Fléau
+  [1007, 1008],             // Koraidon & Miraidon
+  [1014, 1015, 1016]        // Adoramis
+];
+
+const LEGENDARY_MAP = {};
+LEGENDARY_GROUPS.forEach(group => {
+  group.forEach(id => {
+    LEGENDARY_MAP[id] = group;
+  });
+});
 
 /**
  * Normalise une configuration de classeur pour éviter tout NaN ou valeur hors bornes.
@@ -21,7 +65,8 @@ export function sanitizeBinderConfig(raw) {
     gridRows: toPositiveInt(src.gridRows, DEFAULT_CFG.gridRows, 1, 6),
     gridCols: toPositiveInt(src.gridCols, DEFAULT_CFG.gridCols, 1, 6),
     pagesPerBinder: toPositiveInt(src.pagesPerBinder, DEFAULT_CFG.pagesPerBinder, 1, 50),
-    familyRule: typeof src.familyRule === 'boolean' ? src.familyRule : DEFAULT_CFG.familyRule
+    familyRule: typeof src.familyRule === 'boolean' ? src.familyRule : DEFAULT_CFG.familyRule,
+    legendaryRule: typeof src.legendaryRule === 'boolean' ? src.legendaryRule : DEFAULT_CFG.legendaryRule
   };
 }
 
@@ -65,6 +110,7 @@ export function slotToLoc(slot, rawCfg, ci) {
 export function computeSnap(list, fRule, rawCfg) {
   const cfg = sanitizeBinderConfig(rawCfg);
   const useFamilyRule = typeof fRule === 'boolean' ? fRule : cfg.familyRule;
+  const useLegendaryRule = cfg.legendaryRule;
   const snap = {};
 
   REGIONS.forEach(r => {
@@ -74,13 +120,27 @@ export function computeSnap(list, fRule, rawCfg) {
 
     while (i < rp.length) {
       const p = rp[i];
-      const cids = new Set(p.evoChain || [p.id]);
+      const legGroup = useLegendaryRule ? LEGENDARY_MAP[p.id] : null;
+      const isLegGroup = Boolean(legGroup && legGroup.length > 1 && legGroup.length <= cfg.gridCols);
+
+      let groupIds;
+      let shouldKeepTogether = false;
+
+      if (isLegGroup) {
+        groupIds = new Set(legGroup);
+        shouldKeepTogether = true;
+      } else if (useFamilyRule) {
+        groupIds = new Set(p.evoChain || [p.id]);
+        shouldKeepTogether = true;
+      } else {
+        groupIds = new Set([p.id]);
+      }
 
       let j = i;
-      while (j < rp.length && cids.has(rp[j].id)) j++;
+      while (j < rp.length && groupIds.has(rp[j].id)) j++;
       const fs = j - i;
 
-      if (useFamilyRule && fs > 1) {
+      if (shouldKeepTogether && fs > 1) {
         const pr = slot % cfg.gridCols;
         if (pr !== 0 && pr + fs > cfg.gridCols) {
           slot += (cfg.gridCols - pr);

@@ -21,8 +21,8 @@ test('hexToRgba preserves 0x00 channels and handles shorthands', () => {
 });
 
 test('sanitizeBinderConfig clamps and falls back cleanly', () => {
-  const cfg = sanitizeBinderConfig({ gridRows: NaN, gridCols: 0, pagesPerBinder: 999, familyRule: 'yes' });
-  assert.deepEqual(cfg, { gridRows: 3, gridCols: 1, pagesPerBinder: 50, familyRule: true });
+  const cfg = sanitizeBinderConfig({ gridRows: NaN, gridCols: 0, pagesPerBinder: 999, familyRule: 'yes', legendaryRule: 'nope' });
+  assert.deepEqual(cfg, { gridRows: 3, gridCols: 1, pagesPerBinder: 50, familyRule: true, legendaryRule: false });
 });
 
 test('slotToLoc opens a new volume on overflow without colliding with next region', () => {
@@ -53,6 +53,49 @@ test('computeSnap places all 1025 Pokémon without cross-region collisions', () 
   assert.equal(snap[1].regionId, 'kanto');
   assert.equal(snap[152].classeurIdx, 1);
   assert.equal(snap[152].regionId, 'johto');
+});
+
+test('computeSnap legendaryRule aligns legendary duos and trios on the same row without overflow', () => {
+  const cfg = { ...BCFG, familyRule: true, legendaryRule: true };
+  const snap = computeSnap(PLIST, true, cfg);
+  assert.equal(Object.keys(snap).length, 1025);
+
+  const sameRow = (ids) => {
+    const first = snap[ids[0]];
+    return ids.every(id =>
+      snap[id].classeur === first.classeur &&
+      snap[id].page === first.page &&
+      snap[id].side === first.side &&
+      snap[id].row === first.row
+    );
+  };
+
+  // Trios & duos aligned in 3x3
+  assert.equal(sameRow([144, 145, 146]), true); // Oiseaux légendaires
+  assert.equal(sameRow([243, 244, 245]), true); // Bêtes légendaires
+  assert.equal(sameRow([382, 383, 384]), true); // Trio Météo
+  assert.equal(sameRow([480, 481, 482]), true); // Gardiens des Lacs
+  assert.equal(sameRow([638, 639, 640]), true); // Lames de la Justice
+  assert.equal(sameRow([716, 717, 718]), true); // Trio Aura
+  assert.equal(sameRow([896, 897, 898]), true); // Trio Couronne
+  assert.equal(sameRow([1007, 1008]), true);    // Koraidon & Miraidon
+
+  // No volume overflow on any region in 3x3 (11 pages/binder)
+  assert.equal(Object.values(snap).every(loc => loc.volume === 1), true);
+
+  // Quartets align on one row in 4-column grid
+  const snap4 = computeSnap(PLIST, true, { ...cfg, gridCols: 4 });
+  const sameRow4 = (ids) => {
+    const first = snap4[ids[0]];
+    return ids.every(id =>
+      snap4[id].classeur === first.classeur &&
+      snap4[id].page === first.page &&
+      snap4[id].side === first.side &&
+      snap4[id].row === first.row
+    );
+  };
+  assert.equal(sameRow4([785, 786, 787, 788]), true);     // 4 Tokos
+  assert.equal(sameRow4([1001, 1002, 1003, 1004]), true); // 4 Trésors du Fléau
 });
 
 test('validateCollectionImport rejects malformed input and strips unknown keys', () => {

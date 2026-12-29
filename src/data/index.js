@@ -41,5 +41,6 @@ export const BCFG = {
   gridRows: 3,
   gridCols: 3,
   pagesPerBinder: 11,
-  familyRule: true
+  familyRule: true,
+  legendaryRule: false
 };
