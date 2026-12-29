@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLIST, PKM, BADGES, ACHIEVEMENTS, TYPE_COLORS, TYPE_TEXT_COLORS, TYPE_LABELS } from '../src/data/index.js';
+import { POKEMON_NAMES_EN } from '../src/data/pokemonNamesEn.js';
 import { getBadgeCategory, getAchievementCategory } from '../src/utils/progression.js';
 
 test('National Dex dataset covers 1..1025 contiguously', () => {
@@ -42,4 +43,19 @@ test('Every type in TYPE_COLORS has AA text color and French label', () => {
     assert.ok(TYPE_TEXT_COLORS[t], `Missing TYPE_TEXT_COLORS for ${t}`);
     assert.ok(TYPE_LABELS[t], `Missing TYPE_LABELS for ${t}`);
   }
+});
+
+test('POKEMON_NAMES_EN covers 1..1025 with ASCII apostrophes for Cardmarket compatibility', () => {
+  assert.equal(POKEMON_NAMES_EN.length, 1025);
+  for (let i = 0; i < 1025; i++) {
+    const name = POKEMON_NAMES_EN[i];
+    assert.equal(typeof name, 'string');
+    assert.ok(name.trim().length > 0, `Empty English name at index ${i}`);
+    assert.equal(name.includes('\u2019'), false, `Curly apostrophe in English name ${name}`);
+  }
+  assert.equal(POKEMON_NAMES_EN[5], 'Charizard');
+  assert.equal(POKEMON_NAMES_EN[28], 'Nidoran♀');
+  assert.equal(POKEMON_NAMES_EN[82], "Farfetch'd");
+  assert.equal(POKEMON_NAMES_EN[121], 'Mr. Mime');
+  assert.equal(POKEMON_NAMES_EN[1024], 'Pecharunt');
 });

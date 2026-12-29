@@ -32,7 +32,7 @@ function isAchInDashboardRegion(ach, dashRegion) {
   return false;
 }
 
-export default function DashboardScreen({ col, setCol, theme, onNavigateToSucces }) {
+export default function DashboardScreen({ col, setCol, theme, onNavigateToSucces, onOpenWants }) {
   const [rTab, setRTab] = useState('global');
   const [feedback, setFeedback] = useState(null);
   const fileInputRef = useRef(null);
@@ -511,8 +511,35 @@ export default function DashboardScreen({ col, setCol, theme, onNavigateToSucces
           </div>
         )}
 
-        {/* Export / Import Panel */}
+        {/* Cardmarket Wants + Export / Import Panel */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {onOpenWants && (
+            <button
+              type="button"
+              onClick={onOpenWants}
+              className="interactive-card"
+              style={{
+                width: '100%',
+                padding: 15,
+                minHeight: 48,
+                borderRadius: 12,
+                cursor: 'pointer',
+                border: 'none',
+                background: theme.accent,
+                color: theme.accentFg || '#0a0a0f',
+                fontSize: 14,
+                fontWeight: 700,
+                fontFamily: 'inherit',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8
+              }}
+            >
+              📋 Liste de manquants (Cardmarket)
+            </button>
+          )}
+
           <button
             type="button"
             data-tour="export-btn"

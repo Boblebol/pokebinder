@@ -6,7 +6,7 @@ import { hexToRgba } from '../utils/color.js';
 import { normalizeSearchText } from '../utils/progression.js';
 import { usePresence } from '../hooks/usePresence.js';
 
-export default function PokedexScreen({ col, setCol, theme, getLoc }) {
+export default function PokedexScreen({ col, setCol, theme, getLoc, onOpenWants }) {
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState('tous');
@@ -319,9 +319,37 @@ export default function PokedexScreen({ col, setCol, theme, getLoc }) {
               );
             })}
           </div>
-          <span style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
-            {filtered.length}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <span style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', fontVariantNumeric: 'tabular-nums' }}>
+              {filtered.length}
+            </span>
+            {onOpenWants && (
+              <button
+                type="button"
+                onClick={onOpenWants}
+                aria-label="Ouvrir la liste de manquants Cardmarket"
+                className="interactive-card"
+                style={{
+                  padding: '6px 10px',
+                  minHeight: 34,
+                  borderRadius: 18,
+                  border: `1px solid ${hexToRgba(theme.accent, 0.45)}`,
+                  background: hexToRgba(theme.accent, 0.14),
+                  color: '#fff',
+                  cursor: 'pointer',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4
+                }}
+              >
+                <span aria-hidden="true">📋</span>
+                <span>Wants</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

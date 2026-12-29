@@ -15,11 +15,13 @@ import {
   loadStoredBcfg
 } from './utils/storage.js';
 import { getBadgeImageUrl, getTrainerAvatarUrl, PROFESSOR_MAP } from './utils/assets.js';
+import { usePresence } from './hooks/usePresence.js';
 
 const SuccesScreen = lazy(() => import('./screens/SuccesScreen.jsx'));
 const BindersScreen = lazy(() => import('./screens/BindersScreen.jsx'));
 const DashboardScreen = lazy(() => import('./screens/DashboardScreen.jsx'));
 const SettingsScreen = lazy(() => import('./screens/SettingsScreen.jsx'));
+const WantsModal = lazy(() => import('./components/WantsModal.jsx'));
 
 const THEMES = {
   shadow: {
@@ -73,6 +75,8 @@ export default function App() {
   const [installPrompt, setInstallPrompt] = useState(null);
   const [tourStep, setTourStep] = useState(null);
   const [resetVersion, setResetVersion] = useState(0);
+  const [wantsOpen, setWantsOpen] = useState(false);
+  const wantsPresence = usePresence(wantsOpen, 210);
 
   // Queued Achievement / Badge Unlock Toasts
   const [toastQueue, setToastQueue] = useState([]);
@@ -356,6 +360,14 @@ export default function App() {
     handleTourStepChange(0);
   }, [handleTourStepChange]);
 
+  const handleOpenWants = useCallback(() => {
+    setWantsOpen(true);
+  }, []);
+
+  const handleCloseWants = useCallback(() => {
+    setWantsOpen(false);
+  }, []);
+
   const shellVars = {
     '--bg': theme.bg,
     '--bg-elevated': theme.bgElevated,
@@ -372,7 +384,7 @@ export default function App() {
       {/* Main Screens Container */}
       <main style={{ flex: 1, position: 'relative', overflow: 'hidden', minHeight: 0 }}>
         {tab === 'pokedex' && (
-          <PokedexScreen col={col} setCol={setCol} theme={theme} getLoc={getLoc} />
+          <PokedexScreen col={col} setCol={setCol} theme={theme} getLoc={getLoc} onOpenWants={handleOpenWants} />
         )}
         {tab !== 'pokedex' && (
           <Suspense fallback={<ScreenFallback />}>
@@ -397,6 +409,7 @@ export default function App() {
                 setCol={setCol}
                 theme={theme}
                 onNavigateToSucces={handleNavigateToSucces}
+                onOpenWants={handleOpenWants}
               />
             )}
             {tab === 'settings' && (
@@ -416,6 +429,18 @@ export default function App() {
                 onReplayTour={handleReplayTour}
               />
             )}
+          </Suspense>
+        )}
+
+        {/* Cardmarket Missing Wants Overlay (lazy-loaded) */}
+        {wantsPresence.mounted && (
+          <Suspense fallback={null}>
+            <WantsModal
+              col={col}
+              theme={theme}
+              phase={wantsPresence.phase}
+              onClose={handleCloseWants}
+            />
           </Suspense>
         )}
       </main>
