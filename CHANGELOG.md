@@ -4,6 +4,17 @@ Tous les changements notables de PokéClasseur sont suivis ici.
 
 Le changelog affiché dans l'application est maintenu dans `src/data/changelog.js` et présenté dans l'écran Config. Ce fichier Markdown sert au dépôt open source, aux releases GitHub et à la lecture de l'historique depuis les tags Git.
 
+## [4.2.0] - 2026-12-29
+
+### Ajouté
+
+- **Liste de manquants Cardmarket (Wants)** :
+  - Accessible depuis le **Pokédex** (`📋 Wants`) et depuis **Stats** (`📋 Liste de manquants (Cardmarket)`).
+  - Filtres de réduction progressifs : décochage des 11 régions (`Tout cocher` / `Tout décocher`), **Familles à compléter uniquement** (multi-régions pris en compte), **Légendaires uniquement**, **Inclure « En main »**, et sélection/désélection individuelle par Pokémon.
+  - Format prêt à coller (un Pokémon par ligne) : **Anglais officiel Cardmarket** par défaut (table locale 1 025 noms chargée en lazy-load, apostrophes ASCII normalisées) ou **Français**, avec option **Decklist (`1 `)**.
+  - Gestion de la limite Cardmarket de **150 cartes par Wants** : découpage automatique en lots (`Lot 1`, `Lot 2`, …) avec suivi des lots déjà copiés, repli presse-papiers iOS/PWA et aperçu texte repliable.
+- **Tests & Documentation** : 7 nouveaux tests unitaires (`tests/wants.test.js` + intégrité `POKEMON_NAMES_EN`) et section ASD-STE100 ajoutée dans `docs/USAGE.md`.
+
 ## [4.1.0] - 2026-12-29
 
 ### Ajouté

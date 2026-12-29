@@ -158,6 +158,20 @@ Open the **Stats** tab to monitor your progress:
 - Inspect the horizontal regional completion bars in **Tout** view.
 - Check honest percentage values: `100%` appears only when all cards are complete, and `0%` appears only when zero cards are collected.
 
+### 5.2 Export a Missing List for Cardmarket (Wants)
+
+Use the Cardmarket Wants tool to copy a clean list of missing Pokémon (one Pokémon per line):
+
+1. Open the tool from **Pokédex** (`📋 Wants`) or from **Stats** (`📋 Liste de manquants (Cardmarket)`).
+2. Uncheck the regions you do not want (all 11 regions are checked by default).
+3. Enable reduction filters if needed:
+   - **Familles à compléter uniquement**: Keeps only missing evolutions from families where you already own at least one card across the full Pokédex.
+   - **Légendaires uniquement**: Keeps only legendary groups.
+   - **Inclure « En main »**: Adds cards marked `En main`.
+4. Uncheck individual Pokémon in the list to exclude them manually.
+5. Select the output language (**Anglais (Cardmarket)** by default, or **Français**) and line format (**Nom seul** or **Decklist `1 `**).
+6. Tap **Copier la liste** (or each **Lot** button when the list exceeds the 150-card Cardmarket Wants limit).
+
 ### 5.2 Badges and Achievements (`Succès` Tab)
 
 Open the **Succès** tab to track unlockable goals:

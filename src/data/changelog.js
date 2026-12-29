@@ -1,6 +1,16 @@
 // ── Changelog PokéClasseur ─────────────────────────────────────────────────
 export const CHANGELOG = [
   {
+    version: '4.2.0',
+    date: '2026-12-29',
+    title: 'Liste de Manquants Cardmarket (Wants)',
+    items: [
+      '📋 Nouvel outil « Liste Cardmarket » accessible depuis le Pokédex (Wants) et Stats : copie tes Pokémon manquants (1 par ligne) en 1 tap',
+      '🎛️ Filtres de réduction : décochage par région, familles à compléter uniquement (multi-régions inclus), légendaires uniquement, inclure « En main » et cases individuelles',
+      '🌍 Noms anglais officiels par défaut (ou français), format Nom seul ou Decklist (1 ), découpage auto par lots de 150 (limite Cardmarket) + aperçu texte de secours',
+    ],
+  },
+  {
     version: '4.1.0',
     date: '2026-12-29',
     title: 'Règle Légendaires dans les Classeurs',
