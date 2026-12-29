@@ -21,6 +21,13 @@
   [headers.values]
     Content-Type = "application/manifest+json; charset=utf-8"
 
+[[headers]]
+  for = "/printables/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+    Content-Type = "application/pdf"
+    X-Content-Type-Options = "nosniff"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

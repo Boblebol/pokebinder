@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import PkImg from '../components/PkImg.jsx';
 import { REGIONS, PKM, BCFG, TYPE_COLORS, STATUS_CONFIG } from '../data/index.js';
+import { CHAPTERS_PDF, REGION_PRINTABLES_BY_ID } from '../data/printables.js';
 import { hexToRgba } from '../utils/color.js';
 
 export default function BindersScreen({ col, setCol, bcfg, theme, getLoc }) {
@@ -74,18 +75,50 @@ export default function BindersScreen({ col, setCol, bcfg, theme, getLoc }) {
 
   const rRatio = stats.total ? stats.ranged / stats.total : 0;
   const ownedRatio = stats.total ? (stats.ranged + stats.inHand) / stats.total : 0;
+  const regionPdf = REGION_PRINTABLES_BY_ID[rt.id];
+  const pdfLink = regionPdf || CHAPTERS_PDF;
+  const pdfTitle = regionPdf
+    ? `Télécharger les ${regionPdf.cards} cartes lore ${regionPdf.name} (PDF A4 · ${regionPdf.sizeLabel})`
+    : `Télécharger les feuilles de chapitres (PDF A4 · ${CHAPTERS_PDF.sizeLabel})`;
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Header */}
       <div className={`ios-header${isScrolled ? ' is-scrolled' : ''}`} style={{ flexShrink: 0, padding: '14px 16px 8px', zIndex: 2 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: -0.4, lineHeight: 1.15 }}>
             Classeur {String.fromCharCode(65 + rt.ci)} · {rt.name}
           </h1>
-          <span style={{ fontSize: 13, color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-            <strong style={{ color: '#fff' }}>{stats.owned}</strong>/{stats.total}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <a
+              href={pdfLink.href}
+              download={pdfLink.filename}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={pdfTitle}
+              aria-label={pdfTitle}
+              className="interactive-card"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '4px 9px',
+                minHeight: 30,
+                borderRadius: 8,
+                background: hexToRgba(theme.accent, 0.14),
+                border: `1px solid ${hexToRgba(theme.accent, 0.42)}`,
+                color: '#fff',
+                fontSize: 11,
+                fontWeight: 700,
+                textDecoration: 'none'
+              }}
+            >
+              🖨️ {regionPdf ? 'Lore PDF' : 'Chapitre'}
+            </a>
+            <span style={{ fontSize: 13, color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+              <strong style={{ color: '#fff' }}>{stats.owned}</strong>/{stats.total}
+            </span>
+          </div>
         </div>
 
         {/* Mini stacked progress bar (GPU scaleX, zero layout thrash) */}

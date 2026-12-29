@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { hexToRgba } from '../utils/color.js';
 import { safeStorageGet, safeStorageSet } from '../utils/storage.js';
 import { CHANGELOG } from '../data/changelog.js';
+import { CHAPTERS_PDF, REGION_PRINTABLES } from '../data/printables.js';
 import { usePresence } from '../hooks/usePresence.js';
 import { useSwipeDismiss } from '../hooks/useSwipeDismiss.js';
 
@@ -23,6 +24,7 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
   const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
   const [lastCheck, setLastCheck] = useState(() => safeStorageGet('pokeclasseur_last_update_check'));
   const [showChangelog, setShowChangelog] = useState(false);
+  const [showPrintables, setShowPrintables] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const resetSheet = usePresence(confirmResetOpen, 210);
   const { targetRef: sheetRef, backdropRef: sheetBackdropRef, handlers: sheetHandlers } = useSwipeDismiss({
@@ -320,6 +322,175 @@ export default function SettingsScreen({ bcfg, setBcfg, theme, themeKey, setThem
               <span aria-hidden="true" className="ios-switch-thumb" />
             </button>
           </div>
+        </section>
+
+        {/* Printable PDFs (Lore cards & Chapter sheets) */}
+        <section
+          aria-label="PDFs à imprimer pour les classeurs"
+          style={{
+            background: 'var(--surface-1, rgba(255,255,255,.05))',
+            borderRadius: 12,
+            border: '1px solid var(--border-subtle, rgba(255,255,255,.11))',
+            marginBottom: 14,
+            padding: '14px'
+          }}
+        >
+          <h2 style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>
+            Pack Impression (PDF A4 · 300 dpi)
+          </h2>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary, rgba(255,255,255,.76))', lineHeight: 1.45, marginBottom: 10 }}>
+            Comblez les cases vides de vos classeurs 3×3 (Règle famille + légendaires) avec des cartes Lore 63×88&nbsp;mm et des feuilles de chapitres par région.
+          </p>
+
+          {isOffline && (
+            <div style={{
+              marginBottom: 10,
+              padding: '8px 10px',
+              borderRadius: 8,
+              background: 'rgba(239, 68, 68, 0.12)',
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              fontSize: 11,
+              color: '#fca5a5'
+            }}>
+              Connexion requise pour télécharger les PDFs (non mis en cache hors-ligne).
+            </div>
+          )}
+
+          {/* Chapter Sheets PDF */}
+          <a
+            href={CHAPTERS_PDF.href}
+            download={CHAPTERS_PDF.filename}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="interactive-card"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '11px 12px',
+              minHeight: 48,
+              borderRadius: 10,
+              background: hexToRgba(theme.accent, 0.14),
+              border: `1px solid ${hexToRgba(theme.accent, 0.42)}`,
+              color: '#fff',
+              textDecoration: 'none',
+              marginBottom: 8
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', lineHeight: 1.3 }}>
+                📖 {CHAPTERS_PDF.label}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary, rgba(255,255,255,.78))', marginTop: 2 }}>
+                Jaquettes, cartes &amp; plages Pokédex · {CHAPTERS_PDF.pages} pages · {CHAPTERS_PDF.sizeLabel}
+              </div>
+            </div>
+            <span
+              aria-hidden="true"
+              style={{
+                flexShrink: 0,
+                padding: '5px 9px',
+                borderRadius: 8,
+                background: theme.accent,
+                color: theme.accentFg || '#0a0a0f',
+                fontSize: 11,
+                fontWeight: 700
+              }}
+            >
+              PDF
+            </span>
+          </a>
+
+          {/* Collapsible 9 Regions Lore Cards */}
+          <div>
+            <button
+              type="button"
+              aria-expanded={showPrintables}
+              onClick={() => setShowPrintables(v => !v)}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                padding: '8px 0',
+                minHeight: 40,
+                fontFamily: 'inherit'
+              }}
+            >
+              <span style={{ fontSize: 13, color: 'var(--text-secondary, rgba(255,255,255,.82))', fontWeight: 600 }}>
+                🃏 Cartes Lore par région (9 régions · 181 cartes)
+              </span>
+              <span
+                aria-hidden="true"
+                style={{
+                  fontSize: 14,
+                  color: 'var(--text-muted, rgba(255,255,255,.62))',
+                  transition: 'transform 0.2s',
+                  display: 'inline-block',
+                  transform: showPrintables ? 'rotate(180deg)' : 'rotate(0deg)'
+                }}
+              >
+                ▾
+              </span>
+            </button>
+
+            {showPrintables && (
+              <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {REGION_PRINTABLES.map((item) => (
+                  <a
+                    key={item.regionId}
+                    href={item.href}
+                    download={item.filename}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="interactive-card"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '9px 11px',
+                      minHeight: 44,
+                      borderRadius: 9,
+                      background: 'rgba(255,255,255,.04)',
+                      border: '1px solid var(--border-subtle, rgba(255,255,255,.10))',
+                      color: '#fff',
+                      textDecoration: 'none'
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: '#fff' }}>
+                        <span style={{ color: theme.accent, marginRight: 6, fontWeight: 700 }}>{item.binder}</span>
+                        {item.name}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', fontVariantNumeric: 'tabular-nums' }}>
+                        {item.cards} cartes · {item.sheets} planches A4 · {item.sizeLabel}
+                      </div>
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        flexShrink: 0,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: theme.accent
+                      }}
+                    >
+                      ↓ PDF
+                    </span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <p style={{ fontSize: 11, color: 'var(--text-muted, rgba(255,255,255,.62))', marginTop: 8, lineHeight: 1.45 }}>
+            Imprimer en A4 à l&apos;échelle 100&nbsp;% (sans ajustement). Meltan (H) et Hisui (J) n&apos;ont aucune case vide interne.
+          </p>
         </section>
 
         {/* Theme select */}

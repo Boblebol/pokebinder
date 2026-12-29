@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pokeclasseur-cache-v4.2.0';
+const CACHE_NAME = 'pokeclasseur-cache-v4.3.0';
 const IMAGE_CACHE = 'pokeclasseur-images-v1';
 
 const STATIC_ASSETS = [
@@ -54,6 +54,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   const isSelfOrigin = url.origin === self.location.origin;
   const isImageCdn = ALLOWED_IMAGE_ORIGINS.has(url.origin);
+
+  // 0. PDFs lourds (/printables/*): laisser passer directement au réseau (ne pas saturer le cache PWA ni écraser /index.html)
+  if (isSelfOrigin && (url.pathname.startsWith('/printables/') || url.pathname.endsWith('.pdf'))) {
+    return;
+  }
 
   // 1. Navigation HTML: Network-First (évite les chunks orphelins après déploiement)
   if (event.request.mode === 'navigate' && isSelfOrigin) {
