@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLIST, PKM, BADGES, ACHIEVEMENTS, TYPE_COLORS, TYPE_TEXT_COLORS, TYPE_LABELS } from '../src/data/index.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PLIST, PKM, REGIONS, BADGES, ACHIEVEMENTS, TYPE_COLORS, TYPE_TEXT_COLORS, TYPE_LABELS } from '../src/data/index.js';
 import { POKEMON_NAMES_EN } from '../src/data/pokemonNamesEn.js';
+import { CHAPTERS_PDF, REGION_PRINTABLES } from '../src/data/printables.js';
 import { getBadgeCategory, getAchievementCategory } from '../src/utils/progression.js';
 
 test('National Dex dataset covers 1..1025 contiguously', () => {
@@ -58,4 +61,21 @@ test('POKEMON_NAMES_EN covers 1..1025 with ASCII apostrophes for Cardmarket comp
   assert.equal(POKEMON_NAMES_EN[82], "Farfetch'd");
   assert.equal(POKEMON_NAMES_EN[121], 'Mr. Mime');
   assert.equal(POKEMON_NAMES_EN[1024], 'Pecharunt');
+});
+
+test('All printable PDFs referenced in printables.js exist in public/printables/', () => {
+  const pubDir = path.resolve(process.cwd(), 'public/printables');
+  const regionIds = new Set(REGIONS.map(r => r.id));
+
+  const chaptersFile = path.join(pubDir, CHAPTERS_PDF.filename);
+  assert.ok(fs.existsSync(chaptersFile), `Missing chapters PDF: ${chaptersFile}`);
+  assert.equal(CHAPTERS_PDF.href, `/printables/${CHAPTERS_PDF.filename}`);
+
+  assert.equal(REGION_PRINTABLES.length, 9);
+  for (const item of REGION_PRINTABLES) {
+    assert.ok(regionIds.has(item.regionId), `Unknown regionId in printables: ${item.regionId}`);
+    assert.equal(item.href, `/printables/${item.filename}`);
+    const filePath = path.join(pubDir, item.filename);
+    assert.ok(fs.existsSync(filePath), `Missing printable PDF: ${filePath}`);
+  }
 });
